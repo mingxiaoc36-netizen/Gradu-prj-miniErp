@@ -1,0 +1,178 @@
+<template>
+  <div class="page-container">
+    <div class="page-header">
+      <div>
+        <div class="page-title">库存管理</div>
+        <div class="page-subtitle">实时库存、低库存预警、库存流水追踪</div>
+      </div>
+    </div>
+
+    <div class="card-panel">
+      <el-tabs v-model="activeTab">
+        <!-- 实时库存 -->
+        <el-tab-pane label="实时库存" name="stock">
+          <div class="search-bar">
+            <el-input v-model="stockQuery.keyword" placeholder="商品编码 / 名称" clearable style="width: 220px" @keyup.enter="loadStock" />
+            <el-checkbox v-model="stockQuery.lowStock" @change="loadStock">仅看低库存</el-checkbox>
+            <el-button type="primary" @click="loadStock">查询</el-button>
+          </div>
+
+          <el-table :data="stockList" v-loading="stockLoading">
+            <el-table-column prop="productCode" label="编码" width="100" />
+            <el-table-column prop="productName" label="商品名称" min-width="160" />
+            <el-table-column prop="categoryName" label="分类" width="100" />
+            <el-table-column prop="quantity" label="当前库存" width="100" align="right" />
+            <el-table-column prop="minimumQuantity" label="最低库存" width="100" align="right" />
+            <el-table-column prop="unitName" label="单位" width="70" align="center" />
+            <el-table-column label="状态" width="90" align="center">
+              <template #default="{ row }">
+                <el-tag :type="isLow(row) ? 'danger' : 'success'" size="small">{{ isLow(row) ? '低库存' : '正常' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="130" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openMinimum(row)">设置最低库存</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="pagination-wrap">
+            <el-pagination v-model:current-page="stockQuery.pageNum" v-model:page-size="stockQuery.pageSize" :total="stockTotal"
+              layout="total, prev, pager, next" @current-change="loadStock" />
+          </div>
+        </el-tab-pane>
+
+        <!-- 库存流水 -->
+        <el-tab-pane label="库存流水" name="record">
+          <div class="search-bar">
+            <el-select v-model="recordQuery.bizType" placeholder="全部类型" clearable style="width: 160px" @change="loadRecord">
+              <el-option label="采购入库" value="PURCHASE_IN" />
+              <el-option label="销售出库" value="SALES_OUT" />
+              <el-option label="盘点调整" value="STOCKTAKE_ADJUST" />
+            </el-select>
+            <el-select v-model="recordQuery.productId" placeholder="全部商品" clearable filterable style="width: 200px" @change="loadRecord">
+              <el-option v-for="p in products" :key="p.id" :label="p.productName" :value="p.id" />
+            </el-select>
+            <el-button type="primary" @click="loadRecord">查询</el-button>
+          </div>
+
+          <el-table :data="recordList" v-loading="recordLoading">
+            <el-table-column prop="occurredAt" label="时间" width="170" />
+            <el-table-column label="类型" width="100" align="center">
+              <template #default="{ row }">
+                <el-tag size="small" :type="bizTypeTag(row.bizType)">{{ bizTypeText(row.bizType) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="productName" label="商品" min-width="150" />
+            <el-table-column prop="bizOrderNo" label="来源单号" min-width="160" />
+            <el-table-column prop="beforeQuantity" label="变动前" width="90" align="right" />
+            <el-table-column label="变动量" width="90" align="right">
+              <template #default="{ row }">
+                <span :style="{ color: Number(row.changeQuantity) > 0 ? '#16a34a' : '#ef4444' }">
+                  {{ Number(row.changeQuantity) > 0 ? '+' : '' }}{{ row.changeQuantity }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="afterQuantity" label="变动后" width="90" align="right" />
+            <el-table-column prop="operatorName" label="操作人" width="100" />
+          </el-table>
+
+          <div class="pagination-wrap">
+            <el-pagination v-model:current-page="recordQuery.pageNum" v-model:page-size="recordQuery.pageSize" :total="recordTotal"
+              layout="total, prev, pager, next" @current-change="loadRecord" />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
+
+    <!-- 设置最低库存 -->
+    <el-dialog v-model="minDialog" title="设置最低库存" width="400px">
+      <p style="margin-top: 0">商品：<b>{{ currentRow?.productName }}</b>（当前库存 {{ currentRow?.quantity }} {{ currentRow?.unitName }}）</p>
+      <el-input-number v-model="minQuantity" :min="0" :precision="3" style="width: 100%" />
+      <template #footer>
+        <el-button @click="minDialog = false">取消</el-button>
+        <el-button type="primary" @click="handleSetMinimum">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getInventoryPage, getRecordPage, setMinimum, getProductList } from '@/api'
+
+const activeTab = ref('stock')
+const products = ref<any[]>([])
+
+const stockLoading = ref(false)
+const stockList = ref<any[]>([])
+const stockTotal = ref(0)
+const stockQuery = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', lowStock: false })
+
+const recordLoading = ref(false)
+const recordList = ref<any[]>([])
+const recordTotal = ref(0)
+const recordQuery = reactive<any>({ pageNum: 1, pageSize: 10, bizType: '', productId: null })
+
+const minDialog = ref(false)
+const currentRow = ref<any>(null)
+const minQuantity = ref(0)
+
+function isLow(row: any) {
+  return Number(row.minimumQuantity) > 0 && Number(row.quantity) <= Number(row.minimumQuantity)
+}
+
+function bizTypeText(type: string) {
+  const map: Record<string, string> = { PURCHASE_IN: '采购入库', SALES_OUT: '销售出库', STOCKTAKE_ADJUST: '盘点调整' }
+  return map[type] || type
+}
+function bizTypeTag(type: string) {
+  const map: Record<string, string> = { PURCHASE_IN: 'success', SALES_OUT: 'danger', STOCKTAKE_ADJUST: 'warning' }
+  return (map[type] || 'info') as any
+}
+
+async function loadStock() {
+  stockLoading.value = true
+  try {
+    const res = await getInventoryPage(stockQuery)
+    stockList.value = res.data.records
+    stockTotal.value = res.data.total
+  } finally {
+    stockLoading.value = false
+  }
+}
+
+async function loadRecord() {
+  recordLoading.value = true
+  try {
+    const res = await getRecordPage(recordQuery)
+    recordList.value = res.data.records
+    recordTotal.value = res.data.total
+  } finally {
+    recordLoading.value = false
+  }
+}
+
+function openMinimum(row: any) {
+  currentRow.value = row
+  minQuantity.value = Number(row.minimumQuantity)
+  minDialog.value = true
+}
+
+async function handleSetMinimum() {
+  try {
+    await setMinimum(currentRow.value.id, { minimumQuantity: minQuantity.value })
+    ElMessage.success('设置成功')
+    minDialog.value = false
+    loadStock()
+  } catch (e) {}
+}
+
+onMounted(async () => {
+  loadStock()
+  loadRecord()
+  const res = await getProductList()
+  products.value = res.data
+})
+</script>
