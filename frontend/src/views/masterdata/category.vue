@@ -57,17 +57,29 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 商品分类页：维护商品的两级分类树（一级分类 + 子分类），供商品建档时归类使用。
+ * 关键流程：后端返回带 children 的树形结构 → 前端用 el-table 的 tree-props 直接展开显示；
+ *          新增时可指定 parentId（不选则为一级分类），编辑/删除均针对单个节点。
+ * 注意：删除分类的校验（是否已被商品引用）由后端负责，前端只发起请求并刷新树。
+ */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCategoryTree, addCategory, updateCategory, deleteCategory } from '@/api'
 
+// ===== 列表数据 =====
 const loading = ref(false)
-const treeData = ref<any[]>([])
+const treeData = ref<any[]>([]) // 分类树，每个节点含 children 子节点数组
+
+// ===== 弹窗状态 =====
 const dialogVisible = ref(false)
 const form = reactive<any>({ id: null, parentId: null, categoryName: '', categoryCode: '', sortNo: 0, status: 1 })
 
+// ===== 派生数据 =====
+// 上级分类下拉的可选项。当前直接取整个分类树；后端应阻止把节点挂到自身/其子下形成环
 const rootCategories = computed(() => treeData.value)
 
+/** 加载分类树列表 */
 async function loadData() {
   loading.value = true
   try {
@@ -78,16 +90,22 @@ async function loadData() {
   }
 }
 
+/**
+ * 打开新增弹窗。
+ * @param parent 传入某节点表示"添加子类"（parentId 预置为该节点 id）；传 null 表示新增一级分类
+ */
 function openAdd(parent: any) {
   Object.assign(form, { id: null, parentId: parent?.id ?? null, categoryName: '', categoryCode: '', sortNo: 0, status: 1 })
   dialogVisible.value = true
 }
 
+/** 打开编辑弹窗：把行数据拷贝到 form（id 保留，提交时走更新分支） */
 function openEdit(row: any) {
   Object.assign(form, { ...row })
   dialogVisible.value = true
 }
 
+/** 提交保存：必填校验后，依据 form.id 决定走新增还是更新，成功后关闭弹窗并刷新树 */
 async function handleSave() {
   if (!form.categoryName || !form.categoryCode) {
     ElMessage.warning('请填写分类名称和编码')
@@ -105,6 +123,7 @@ async function handleSave() {
   } catch (e) {}
 }
 
+/** 删除分类：二次确认后调用删除接口，成功后刷新树 */
 async function handleDelete(row: any) {
   await ElMessageBox.confirm(`确定删除分类「${row.categoryName}」吗？`, '提示', { type: 'warning' })
   try {

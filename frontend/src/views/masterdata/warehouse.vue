@@ -45,15 +45,24 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 仓库管理页：首版固定使用单一默认仓库，因此只提供编辑，不提供新增/删除。
+ * 列表中"盘点状态"来自 activeStocktakeId：非空表示当前仓库正处于盘点冻结期，
+ * 此时业务单据会被后端限制，解冻（盘点完成/取消）后恢复正常。
+ */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getWarehouseList, updateWarehouse } from '@/api'
 
+// ===== 列表数据 =====
 const loading = ref(false)
 const list = ref<any[]>([])
+
+// ===== 弹窗状态 =====
 const dialogVisible = ref(false)
 const form = reactive<any>({})
 
+/** 加载仓库列表 */
 async function loadData() {
   loading.value = true
   try {
@@ -64,11 +73,13 @@ async function loadData() {
   }
 }
 
+/** 打开编辑弹窗：拷贝行数据到 form（仓库编码不可改） */
 function openEdit(row: any) {
   Object.assign(form, { ...row })
   dialogVisible.value = true
 }
 
+/** 提交保存：校验名称后调用更新接口，成功后关闭弹窗并刷新列表 */
 async function handleSave() {
   if (!form.warehouseName) {
     ElMessage.warning('请填写仓库名称')

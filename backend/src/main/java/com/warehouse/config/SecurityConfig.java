@@ -27,7 +27,15 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 
 /**
- * Spring Security 配置
+ * Spring Security 核心配置类，位于系统安全体系的中心。
+ *
+ * <p>关键设计：
+ * 1）放行 /api/auth/login（登录）与 /h2-console/**（H2 控制台），其余请求一律要求认证；
+ * 2）采用 STATELESS 无状态会话，登录态完全由 JWT 承载，服务端不保存 Session，便于水平扩展；
+ * 3）开启 CORS 允许前端跨域调用，允许携带凭证；
+ * 4）通过 {@link EnableMethodSecurity} 启用 @PreAuthorize 等方法级权限注解；
+ * 5）把 JWT 过滤器插在 UsernamePasswordAuthenticationFilter 之前，先解析令牌再走授权判断；
+ * 6）认证失败(401)/无权限(403)时返回与业务一致的 JSON 响应，而非默认跳转登录页。</p>
  */
 @Configuration
 @EnableWebSecurity
@@ -39,11 +47,13 @@ public class SecurityConfig {
     private final UserDetailsServiceImpl userDetailsService;
     private final ObjectMapper objectMapper;
 
+    /** 密码编码器：使用 BCrypt 加盐哈希，注册/改密时加密，登录时校验 */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
+    /** 认证管理器：基于 DaoAuthenticationProvider，从数据库加载用户并校验密码 */
     @Bean
     public AuthenticationManager authenticationManager() {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
@@ -52,6 +62,7 @@ public class SecurityConfig {
         return new ProviderManager(provider);
     }
 
+    /** 安全过滤链：配置放行规则、无状态会话、CORS、异常处理，并挂载 JWT 过滤器 */
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.csrf(csrf -> csrf.disable())
@@ -72,12 +83,14 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** 把认证/授权失败结果写成统一 JSON，供前端解析 */
     private void writeJson(HttpServletResponse response, int code, String message) throws java.io.IOException {
         response.setStatus(code);
         response.setContentType("application/json;charset=UTF-8");
         response.getWriter().write(objectMapper.writeValueAsString(Result.fail(code, message)));
     }
 
+    /** CORS 配置：允许任意来源、常用 HTTP 方法并携带凭证 */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();

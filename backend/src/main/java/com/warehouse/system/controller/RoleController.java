@@ -27,7 +27,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 角色与权限管理
+ * 角色与权限管理：维护角色、为角色分配权限，并提供权限树供前端配置勾选。
+ * URL 前缀 /api/system（相关接口再带 /role 或 /permission 子路径）；
+ * 角色增删改与权限分配需 system:role（角色管理）权限，角色列表与权限树放宽为角色管理或用户管理权限。
  */
 @RestController
 @RequestMapping("/api/system")
@@ -39,6 +41,12 @@ public class RoleController {
     private final SysPermissionMapper permissionMapper;
     private final SysUserRoleMapper userRoleMapper;
 
+    /**
+     * 返回全部角色，供用户管理页面分配角色时选择。
+     * 需要角色管理或用户管理权限。
+     *
+     * @return 角色列表（按ID排序）
+     */
     @GetMapping("/role/list")
     @PreAuthorize("hasAnyAuthority('system:role','system:user')")
     public Result<List<SysRole>> list() {
@@ -46,12 +54,25 @@ public class RoleController {
                 Wrappers.<SysRole>lambdaQuery().orderByAsc(SysRole::getId)));
     }
 
+    /**
+     * 查询指定角色已分配的权限ID，用于前端回显权限树的勾选状态。
+     * 需要 system:role（角色管理）权限。
+     *
+     * @param id 角色ID
+     * @return 该角色的权限ID列表
+     */
     @GetMapping("/role/{id}/permissions")
     @PreAuthorize("hasAuthority('system:role')")
     public Result<List<Long>> permissions(@PathVariable Long id) {
         return Result.ok(rolePermissionMapper.selectPermissionIdsByRoleId(id));
     }
 
+    /**
+     * 新建角色：角色编码必须唯一，并同步写入所选权限。
+     * 需要 system:role（角色管理）权限。
+     *
+     * @param request 角色保存请求，含编码、名称、状态、备注与权限ID列表
+     */
     @PostMapping("/role")
     @PreAuthorize("hasAuthority('system:role')")
     public Result<Void> add(@RequestBody RoleSaveRequest request) {
@@ -69,6 +90,12 @@ public class RoleController {
         return Result.ok();
     }
 
+    /**
+     * 修改角色名称、状态与备注；传权限ID列表时先删后增、重新分配权限。
+     * 需要 system:role（角色管理）权限。
+     *
+     * @param request 角色保存请求，id 必填，其余为待更新字段
+     */
     @PutMapping("/role")
     @PreAuthorize("hasAuthority('system:role')")
     public Result<Void> update(@RequestBody RoleSaveRequest request) {
@@ -91,6 +118,12 @@ public class RoleController {
         return Result.ok();
     }
 
+    /**
+     * 删除角色及其权限关系；已分配给用户的角色禁止删除，避免用户持有无效角色。
+     * 需要 system:role（角色管理）权限。
+     *
+     * @param id 角色ID
+     */
     @DeleteMapping("/role/{id}")
     @PreAuthorize("hasAuthority('system:role')")
     public Result<Void> delete(@PathVariable Long id) {
@@ -102,6 +135,12 @@ public class RoleController {
         return Result.ok();
     }
 
+    /**
+     * 返回权限树，供前端在角色配置页按层级勾选权限。
+     * 需要角色管理或用户管理权限。
+     *
+     * @return 树形权限节点列表，children 中嵌套子权限
+     */
     @GetMapping("/permission/tree")
     @PreAuthorize("hasAnyAuthority('system:role','system:user')")
     public Result<List<PermissionNode>> permissionTree() {

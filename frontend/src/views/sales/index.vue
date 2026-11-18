@@ -140,6 +140,15 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 销售管理页：管理销售单从创建到出库的完整生命周期（结构与采购页对称）。
+ * 状态流转：草稿(DRAFT) → 确认(CONFIRMED) → 整单出库(COMPLETED)；
+ *           草稿或已确认状态下可取消 → CANCELLED（取消须填写原因）。
+ * 操作权限随状态收敛：仅草稿可编辑/确认，仅已确认可出库，草稿与已确认可取消；终态只读。
+ * 每次状态变更都携带 version 做乐观锁，防止多人同时操作相互覆盖。
+ * 出库动作由后端"整单一次出库"：确认后明细不可再改，出库时批量扣减库存台账并生成流水；
+ * 若可用库存不足，后端会拒绝出库，前端仅负责发起请求与刷新列表。
+ */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -148,37 +157,46 @@ import {
 } from '@/api'
 import { getCustomerList, getProductList } from '@/api'
 
+// ===== 列表数据 =====
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
 const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', status: '' })
 
-const customers = ref<any[]>([])
-const products = ref<any[]>([])
+// ===== 下拉选项数据 =====
+const customers = ref<any[]>([]) // 客户列表，供表单选择
+const products = ref<any[]>([]) // 商品列表，供明细选择并带出销售价
 
+// ===== 弹窗与详情状态 =====
 const dialogVisible = ref(false)
 const detailVisible = ref(false)
-const detail = ref<any>(null)
+const detail = ref<any>(null) // 详情抽屉中的销售单数据
 const form = reactive<any>({ id: null, customerId: null, orderDate: '', remark: '', items: [] })
 
+// ===== 金额计算 =====
+// 合计金额：遍历明细累加 数量×单价，保留两位小数
 const totalAmount = computed(() => {
   return form.items.reduce((sum: number, it: any) => {
     return sum + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)
   }, 0).toFixed(2)
 })
 
+/** 计算单行明细金额（数量 × 单价，保留两位小数） */
 function lineAmount(row: any) {
   return ((Number(row.quantity) || 0) * (Number(row.unitPrice) || 0)).toFixed(2)
 }
 
+/** 状态码 → 中文文案映射 */
 function statusText(status: string) {
   const map: Record<string, string> = { DRAFT: '草稿', CONFIRMED: '已确认', COMPLETED: '已完成', CANCELLED: '已取消' }
   return map[status] || status
 }
+/** 状态码 → CSS 类名映射（样式按 status-draft 等命名，配合不同标签颜色） */
 function statusClass(status: string) {
   return 'status-' + status.toLowerCase()
 }
 
+/** 加载销售单分页列表（条件来自 query） */
 async function loadData() {
   loading.value = true
   try {
@@ -190,11 +208,13 @@ async function loadData() {
   }
 }
 
+/** 打开新建弹窗：重置表单，单据日期默认今天 */
 function openAdd() {
   Object.assign(form, { id: null, customerId: null, orderDate: new Date().toISOString().slice(0, 10), remark: '', items: [] })
   dialogVisible.value = true
 }
 
+/** 打开编辑弹窗（仅草稿可用）：拉详情回填表单，并带上 version 供提交时乐观锁校验 */
 async function openEdit(row: any) {
   const res = await getSalesDetail(row.id)
   const d = res.data
@@ -205,10 +225,12 @@ async function openEdit(row: any) {
   dialogVisible.value = true
 }
 
+/** 添加一行空白商品明细（数量默认 1，单价默认 0） */
 function addItem() {
   form.items.push({ productId: null, quantity: 1, unitPrice: 0 })
 }
 
+/** 选择商品后自动带出该商品的销售价作为单价，减少手工录入 */
 function onProductChange(row: any) {
   const p = products.value.find((x) => x.id === row.productId)
   if (p) {
@@ -216,6 +238,7 @@ function onProductChange(row: any) {
   }
 }
 
+/** 保存草稿：校验必填项与明细完整性，按 form.id 决定新增或更新，成功后刷新列表 */
 async function handleSave() {
   if (!form.customerId) return ElMessage.warning('请选择客户')
   if (!form.orderDate) return ElMessage.warning('请选择单据日期')
@@ -238,6 +261,7 @@ async function handleSave() {
   } catch (e) {}
 }
 
+/** 确认单据（DRAFT → CONFIRMED）：二次确认后提交，确认后明细不可再修改 */
 async function doConfirm(row: any) {
   await ElMessageBox.confirm(`确认销售单「${row.orderNo}」吗？确认后明细不可修改。`, '确认', { type: 'warning' })
   try {
@@ -247,6 +271,7 @@ async function doConfirm(row: any) {
   } catch (e) {}
 }
 
+/** 整单出库（CONFIRMED → COMPLETED）：后端扣减库存台账并生成出库流水，出库后单据不可再变更 */
 async function doComplete(row: any) {
   await ElMessageBox.confirm(`确认将销售单「${row.orderNo}」整单出库吗？`, '出库', { type: 'warning' })
   try {
@@ -256,6 +281,7 @@ async function doComplete(row: any) {
   } catch (e) {}
 }
 
+/** 取消单据（DRAFT/CONFIRMED → CANCELLED）：必须填写取消原因，提交后不可恢复 */
 async function doCancel(row: any) {
   const { value } = await ElMessageBox.prompt('请输入取消原因', '取消单据', { inputPlaceholder: '取消原因' })
   try {
@@ -265,12 +291,14 @@ async function doCancel(row: any) {
   } catch (e) {}
 }
 
+/** 打开详情抽屉：拉取单据详情（含明细）用于查看，不提供编辑 */
 async function openDetail(row: any) {
   const res = await getSalesDetail(row.id)
   detail.value = res.data
   detailVisible.value = true
 }
 
+/** 页面挂载：加载列表，并并行拉取客户与商品下拉数据 */
 onMounted(async () => {
   loadData()
   const [c, p] = await Promise.all([getCustomerList(), getProductList()])

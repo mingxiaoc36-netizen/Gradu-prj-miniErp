@@ -54,9 +54,11 @@ public class PurchaseService {
     /**
      * 创建采购草稿
      */
+    // 事务放在 Service 层：单据头与明细须同事务提交；rollbackFor 让受检异常也回滚，避免半截单据
     @Transactional(rollbackFor = Exception.class)
     public Long create(PurchaseSaveRequest request, Long userId) {
         // 幂等：相同 clientRequestId 重试时返回原单据
+        // 防止网络重试或重复点击造成重复建单（clientRequestId 唯一索引兜底）
         if (StringUtils.hasText(request.getClientRequestId())) {
             PurchaseOrder exist = orderMapper.selectOne(Wrappers.<PurchaseOrder>lambdaQuery()
                     .eq(PurchaseOrder::getClientRequestId, request.getClientRequestId()));
@@ -88,6 +90,7 @@ public class PurchaseService {
     /**
      * 编辑采购草稿（仅 DRAFT 状态）
      */
+    // 删旧明细再插新明细须原子完成，事务内执行避免其它请求读到半更新状态
     @Transactional(rollbackFor = Exception.class)
     public void update(Long id, PurchaseSaveRequest request) {
         PurchaseOrder order = orderMapper.selectByIdForUpdate(id);
@@ -95,6 +98,7 @@ public class PurchaseService {
             throw new BusinessException("采购单不存在");
         }
         requireStatus(order, BizConstant.DRAFT, "只有草稿状态才能编辑");
+        // 乐观锁：携带的 version 须与库中一致，防止多人同时编辑时后提交覆盖先提交
         checkVersion(order, request.getVersion());
 
         order.setSupplierId(request.getSupplierId());
@@ -113,6 +117,7 @@ public class PurchaseService {
     /**
      * 确认采购单（DRAFT → CONFIRMED）
      */
+    // 确认含多项校验与状态更新，事务内执行保证校验通过后状态原子落库
     @Transactional(rollbackFor = Exception.class)
     public void confirm(Long id, Integer version, Long userId) {
         PurchaseOrder order = orderMapper.selectByIdForUpdate(id);
@@ -120,6 +125,7 @@ public class PurchaseService {
             throw new BusinessException("采购单不存在");
         }
         requireStatus(order, BizConstant.DRAFT, "只有草稿状态才能确认");
+        // 乐观锁校验，防止确认操作并发覆盖他人对单据的修改
         checkVersion(order, version);
 
         if (order.getExpectedArrivalDate() == null) {
@@ -143,6 +149,7 @@ public class PurchaseService {
     /**
      * 整单入库（CONFIRMED → COMPLETED）
      */
+    // 整单入库写多行库存与流水，与单据状态同一事务；任一商品失败则整单回滚
     @Transactional(rollbackFor = Exception.class)
     public void complete(Long id, Integer version, Long userId) {
         PurchaseOrder order = orderMapper.selectByIdForUpdate(id);
@@ -150,14 +157,18 @@ public class PurchaseService {
             throw new BusinessException("采购单不存在");
         }
         // 幂等：已完成直接返回原结果
+        // 防止重复入库导致库存与流水重复记账（biz_type + biz_item_id 唯一约束兜底）
         if (BizConstant.COMPLETED.equals(order.getStatus())) {
             return;
         }
         requireStatus(order, BizConstant.CONFIRMED, "只有已确认的采购单才能入库");
+        // 乐观锁校验，避免并发入库时基于过期单据状态重复操作
         checkVersion(order, version);
 
         // 锁仓库并检查盘点冻结
+        // 锁住仓库行，使冻结标记检查与本次入库互斥，避免检查后被并发盘点冻结
         Warehouse warehouse = warehouseMapper.selectForUpdate(order.getWarehouseId());
+        // 盘点期间账面快照固定，若允许入库会使实盘与账面失去可比性
         if (warehouse.getActiveStocktakeId() != null) {
             throw new BusinessException("仓库正在盘点，暂不能入库");
         }
@@ -182,18 +193,21 @@ public class PurchaseService {
     /**
      * 取消采购单（DRAFT/CONFIRMED → CANCELLED）
      */
+    // 取消需原子更新单据状态与审计字段；rollbackFor 保证受检异常同样回滚
     @Transactional(rollbackFor = Exception.class)
     public void cancel(Long id, Integer version, String reason, Long userId) {
         PurchaseOrder order = orderMapper.selectByIdForUpdate(id);
         if (order == null) {
             throw new BusinessException("采购单不存在");
         }
+        // 幂等：已取消直接返回，避免重复取消覆盖原有的取消原因与时间
         if (BizConstant.CANCELLED.equals(order.getStatus())) {
             return;
         }
         if (!BizConstant.DRAFT.equals(order.getStatus()) && !BizConstant.CONFIRMED.equals(order.getStatus())) {
             throw new BusinessException("已完成的采购单不能取消");
         }
+        // 乐观锁校验，防止并发取消/编辑导致状态相互覆盖
         checkVersion(order, version);
 
         order.setStatus(BizConstant.CANCELLED);
@@ -267,6 +281,7 @@ public class PurchaseService {
             return;
         }
         List<Long> ids = items.stream().map(PurchaseOrderItem::getProductId).distinct().toList();
+        // 批量查商品后在内存建 id 索引，避免逐条明细查库造成 N+1 查询
         Map<Long, Product> productMap = productMapper.selectBatchIds(ids).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
         for (PurchaseOrderItem item : items) {
@@ -284,6 +299,7 @@ public class PurchaseService {
             return;
         }
         List<Long> supplierIds = orders.stream().map(PurchaseOrder::getSupplierId).distinct().toList();
+        // 先批量取回全部供应商再建 Map，避免分页记录逐条查库（N+1 查询）
         Map<Long, String> supplierNames = supplierMapper.selectBatchIds(supplierIds).stream()
                 .collect(Collectors.toMap(Supplier::getId, Supplier::getSupplierName, (a, b) -> a));
         for (PurchaseOrder order : orders) {
@@ -313,6 +329,7 @@ public class PurchaseService {
     }
 
     private String generateOrderNo() {
+        // 采购单号：PO 前缀 + 毫秒时间戳 + 3 位随机数，兼顾可读与唯一
         return "PO" + System.currentTimeMillis()
                 + String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
     }

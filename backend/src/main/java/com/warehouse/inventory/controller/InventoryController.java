@@ -33,7 +33,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 库存管理接口：实时库存、低库存预警、库存流水
+ * 库存管理：实时库存查询、最低库存（预警阈值）维护、库存流水查询。
+ * URL 前缀 /api/inventory；所有接口均需 inventory（库存管理）权限。
+ * 首版固定查询仓库 ID=1 的数据，库存变动由采购入库、销售出库、盘点调整驱动。
  */
 @RestController
 @RequestMapping("/api/inventory")
@@ -46,6 +48,16 @@ public class InventoryController {
     private final ProductCategoryMapper categoryMapper;
     private final SysUserMapper userMapper;
 
+    /**
+     * 分页查询实时库存，支持按商品编码/名称搜索及只看低于预警线的商品。
+     * 需要 inventory（库存管理）权限。
+     *
+     * @param pageNum  页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword  可选，匹配商品编码或名称
+     * @param lowStock 可选，为 true 时只返回 quantity ≤ 最低库存的记录
+     * @return 库存分页结果，已回填商品编码、名称、单位与分类名称
+     */
     @GetMapping("/page")
     @PreAuthorize("hasAuthority('inventory')")
     public Result<PageResult<Inventory>> page(@RequestParam(defaultValue = "1") long pageNum,
@@ -73,6 +85,12 @@ public class InventoryController {
         return Result.ok(PageResult.of(page));
     }
 
+    /**
+     * 查询低库存预警清单（库存量 ≤ 最低库存且最低库存大于 0）。
+     * 需要 inventory（库存管理）权限。
+     *
+     * @return 需要补货的库存记录列表
+     */
     @GetMapping("/low-stock")
     @PreAuthorize("hasAuthority('inventory')")
     public Result<List<Inventory>> lowStock() {
@@ -85,6 +103,13 @@ public class InventoryController {
         return Result.ok(list);
     }
 
+    /**
+     * 设置某商品的最低库存预警阈值（不能为负数），供低库存预警判断使用。
+     * 需要 inventory（库存管理）权限。
+     *
+     * @param id   库存记录ID
+     * @param body 请求体，键 minimumQuantity 为新的最低库存数量
+     */
     @PutMapping("/{id}/minimum")
     @PreAuthorize("hasAuthority('inventory')")
     public Result<Void> setMinimum(@PathVariable Long id, @RequestBody Map<String, BigDecimal> body) {
@@ -101,6 +126,16 @@ public class InventoryController {
         return Result.ok();
     }
 
+    /**
+     * 分页查询库存流水（每一次出入库留下的可追溯记录）。
+     * 需要 inventory（库存管理）权限。
+     *
+     * @param pageNum   页码，从 1 开始
+     * @param pageSize  每页条数
+     * @param bizType   可选，业务类型：PURCHASE_IN 采购入库 / SALES_OUT 销售出库 / STOCKTAKE_ADJUST 盘点调整
+     * @param productId 可选，按商品ID筛选
+     * @return 库存流水分页结果，已回填商品信息与操作人姓名
+     */
     @GetMapping("/record/page")
     @PreAuthorize("hasAuthority('inventory')")
     public Result<PageResult<InventoryRecord>> recordPage(@RequestParam(defaultValue = "1") long pageNum,

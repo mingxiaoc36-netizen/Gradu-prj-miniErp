@@ -67,17 +67,28 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 供应商管理页：维护采购业务的供应商档案（编码、名称、联系人、电话、地址）。
+ * 供应商在采购单中被引用；"停用"是逻辑删除（改 status），用于停止新增采购但保留历史单据。
+ * 页面为标准 CRUD：加载分页列表 → 新增/编辑弹窗保存 → 停用，无复杂状态流转。
+ */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getSupplierPage, addSupplier, updateSupplier, deleteSupplier } from '@/api'
 
+// ===== 列表数据 =====
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
+
+// ===== 弹窗状态 =====
 const dialogVisible = ref(false)
-const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '' })
 const form = reactive<any>({})
 
+// ===== 查询条件 =====
+const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '' })
+
+/** 加载供应商分页列表（条件来自 query） */
 async function loadData() {
   loading.value = true
   try {
@@ -89,15 +100,18 @@ async function loadData() {
   }
 }
 
+/** 打开新增弹窗：重置表单，status 默认启用 */
 function openAdd() {
   Object.assign(form, { id: null, supplierCode: '', supplierName: '', contactName: '', phone: '', address: '', status: 1 })
   dialogVisible.value = true
 }
+/** 打开编辑弹窗：拷贝行数据到 form，保留 id 走更新分支 */
 function openEdit(row: any) {
   Object.assign(form, { ...row })
   dialogVisible.value = true
 }
 
+/** 提交保存：必填校验后按 form.id 决定新增或更新，成功后关闭弹窗并刷新列表 */
 async function handleSave() {
   if (!form.supplierCode || !form.supplierName) {
     ElMessage.warning('请填写编码和名称')
@@ -112,6 +126,7 @@ async function handleSave() {
   } catch (e) {}
 }
 
+/** 停用供应商（逻辑删除，改 status=0）：二次确认后提交，历史采购单仍保留 */
 async function handleDelete(row: any) {
   await ElMessageBox.confirm(`确定停用供应商「${row.supplierName}」吗？`, '提示', { type: 'warning' })
   try {

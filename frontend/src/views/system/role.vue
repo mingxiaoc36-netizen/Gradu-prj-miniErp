@@ -64,18 +64,31 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 角色管理页：定义角色并为其勾选权限，实现基于角色的访问控制（RBAC）。
+ * 权限以树形结构展示（菜单/按钮分级），el-tree 使用 check-strictly，父子勾选互不联动。
+ * 关键逻辑：由于父子不联动，保存时不能只提交勾选的叶子节点，
+ *          必须用 collectWithAncestors 把每个勾选节点的祖先一并补齐，否则父级菜单不会显示。
+ * 角色编码创建后不可修改；停用角色会使该角色的登录用户失去对应权限；删除角色由后端校验是否仍被用户引用。
+ */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getRoleList, getPermissionTree, getRolePermissions, addRole, updateRole, deleteRole } from '@/api'
 
+// ===== 列表数据 =====
 const loading = ref(false)
 const list = ref<any[]>([])
+
+// ===== 弹窗与表单 =====
 const dialogVisible = ref(false)
 const form = reactive<any>({})
-const permTree = ref<any[]>([])
-const treeRef = ref()
-const parentMap = new Map<number, number | null>()
 
+// ===== 权限树 =====
+const permTree = ref<any[]>([]) // 权限树数据
+const treeRef = ref() // el-tree 实例，用于读写勾选状态
+const parentMap = new Map<number, number | null>() // 权限 id → 父权限 id，供补齐祖先使用
+
+/** 加载角色列表 */
 async function loadData() {
   loading.value = true
   try {
@@ -86,6 +99,7 @@ async function loadData() {
   }
 }
 
+/** 递归遍历权限树，建立"子节点 → 父节点"映射（根节点的父为 null） */
 function buildParentMap(nodes: any[], parentId: number | null = null) {
   nodes.forEach((n) => {
     parentMap.set(n.id, parentId)
@@ -93,16 +107,19 @@ function buildParentMap(nodes: any[], parentId: number | null = null) {
   })
 }
 
+/** 打开新增弹窗：重置表单，并清空权限树的勾选 */
 function openAdd() {
   Object.assign(form, { id: null, roleCode: '', roleName: '', status: 1, remark: '' })
   dialogVisible.value = true
   nextTickClear()
 }
 
+/** 等待弹窗与树渲染完成后，清空所有勾选（用 setTimeout 保证 treeRef 已存在） */
 function nextTickClear() {
   setTimeout(() => treeRef.value?.setCheckedKeys([]), 0)
 }
 
+/** 打开编辑弹窗：回填角色信息，并异步加载该角色已有权限、回显到树上 */
 async function openEdit(row: any) {
   Object.assign(form, { id: row.id, roleCode: row.roleCode, roleName: row.roleName, status: row.status, remark: row.remark })
   dialogVisible.value = true
@@ -110,6 +127,7 @@ async function openEdit(row: any) {
   setTimeout(() => treeRef.value?.setCheckedKeys(res.data), 0)
 }
 
+/** 保存角色：读取勾选权限，补齐祖先后提交新增或更新 */
 async function handleSave() {
   if (!form.roleCode || !form.roleName) return ElMessage.warning('请填写角色编码和名称')
   const checked = treeRef.value?.getCheckedKeys() || []
@@ -123,6 +141,11 @@ async function handleSave() {
   } catch (e) {}
 }
 
+/**
+ * 权限补齐：对每个勾选节点，沿 parentMap 向上收集所有祖先权限 id。
+ * 因为 el-tree 采用 check-strictly（父子不联动），只勾子节点时父节点不会被自动勾选；
+ * 若不补齐祖先，用户将因缺少父级菜单权限而无法进入对应页面。用 Set 去重后返回数组。
+ */
 function collectWithAncestors(ids: number[]) {
   const set = new Set<number>(ids)
   ids.forEach((id) => {
@@ -135,6 +158,7 @@ function collectWithAncestors(ids: number[]) {
   return [...set]
 }
 
+/** 删除角色：二次确认后提交，是否仍被用户引用由后端校验 */
 async function handleDelete(row: any) {
   await ElMessageBox.confirm(`确定删除角色「${row.roleName}」吗？`, '提示', { type: 'warning' })
   try {
@@ -144,6 +168,7 @@ async function handleDelete(row: any) {
   } catch (e) {}
 }
 
+/** 页面挂载：加载角色列表，并拉取权限树、构建父节点映射表 */
 onMounted(async () => {
   loadData()
   const res = await getPermissionTree()

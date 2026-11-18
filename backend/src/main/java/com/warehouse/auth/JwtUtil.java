@@ -11,7 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 /**
- * JWT 工具类
+ * JWT 令牌工具类，负责令牌的生成与解析，是系统无状态认证的基础。
+ *
+ * <p>令牌中携带用户名（subject）与 userId（自定义 claim），
+ * 生成时用配置文件中的 jwt.secret 签名，解析时校验签名与过期时间，
+ * 因此服务端无需保存会话即可识别用户身份。</p>
  */
 @Component
 public class JwtUtil {
@@ -22,12 +26,14 @@ public class JwtUtil {
     @Value("${jwt.expiration}")
     private long expiration;
 
+    /** 由配置密钥生成 HMAC-SHA 签名用的 SecretKey（密钥过短会抛异常，保证强度） */
     private SecretKey getKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * 生成令牌
+     * 生成令牌：subject 为用户名，附加 userId claim，
+     * 过期时间 = 当前时间 + jwt.expiration（配置值，单位毫秒）。
      */
     public String generateToken(Long userId, String username) {
         Date now = new Date();
@@ -41,7 +47,8 @@ public class JwtUtil {
     }
 
     /**
-     * 解析令牌，无效或过期时抛出异常
+     * 解析令牌：用同一密钥验签并校验有效期，
+     * 令牌被篡改或已过期时抛出异常，由调用方（过滤器）吞掉并视为未登录。
      */
     public Claims parseToken(String token) {
         return Jwts.parser()
@@ -51,10 +58,12 @@ public class JwtUtil {
                 .getPayload();
     }
 
+    /** 从解析后的 Claims 中取出 userId */
     public Long getUserId(Claims claims) {
         return claims.get("userId", Long.class);
     }
 
+    /** 从 subject 中取出用户名 */
     public String getUsername(Claims claims) {
         return claims.getSubject();
     }

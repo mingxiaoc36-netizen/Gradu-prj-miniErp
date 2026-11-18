@@ -43,17 +43,28 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 统计看板页：仓库运营数据的只读概览，不产生任何业务单据。
+ * 页面挂载时并行拉取 4 类统计数据：库存商品数、低库存预警列表、采购单总数、销售单总数；
+ * 其中分页接口仅取 1 条记录，目的只是读取 total 总数，避免传输无关数据。
+ * 低库存列表来自后端按"当前库存 < 最低库存"规则筛选的结果，用于提醒及时补货。
+ */
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getInventoryPage, getLowStock, getPurchasePage, getSalesPage } from '@/api'
 
+// ===== 路由 =====
 const router = useRouter()
-const inventoryTotal = ref(0)
-const lowStockList = ref<any[]>([])
-const lowLoading = ref(false)
-const purchaseTotal = ref(0)
-const salesTotal = ref(0)
 
+// ===== 统计数据 =====
+const inventoryTotal = ref(0) // 库存商品总数（库存台账记录数）
+const lowStockList = ref<any[]>([]) // 低于最低库存的商品列表
+const lowLoading = ref(false) // 低库存表格的加载态
+const purchaseTotal = ref(0) // 采购单总数
+const salesTotal = ref(0) // 销售单总数
+
+// ===== 统计卡片 =====
+// 将各统计值组装成卡片配置，供模板 v-for 渲染
 const cards = computed(() => [
   { label: '库存商品数', value: inventoryTotal.value },
   { label: '低库存商品', value: lowStockList.value.length },
@@ -61,6 +72,10 @@ const cards = computed(() => [
   { label: '销售单总数', value: salesTotal.value },
 ])
 
+/**
+ * 页面挂载后并行加载所有统计数据。
+ * 使用 Promise.all 发起 4 个请求，finally 中统一关闭加载态。
+ */
 onMounted(async () => {
   lowLoading.value = true
   try {

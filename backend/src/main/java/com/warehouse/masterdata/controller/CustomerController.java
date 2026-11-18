@@ -23,7 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 客户管理
+ * 客户管理：维护客户档案，供销售单选择客户。
+ * URL 前缀 /api/masterdata/customer；增删改与分页需 masterdata:customer（客户管理）权限，
+ * 下拉列表放宽为客户管理或销售权限。
  */
 @RestController
 @RequestMapping("/api/masterdata/customer")
@@ -32,6 +34,15 @@ public class CustomerController {
 
     private final CustomerMapper customerMapper;
 
+    /**
+     * 分页查询客户档案，支持按编码/名称/联系人模糊搜索。
+     * 需要 masterdata:customer（客户管理）权限。
+     *
+     * @param pageNum  页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword  可选，匹配编码、名称或联系人
+     * @return 客户分页结果
+     */
     @GetMapping("/page")
     @PreAuthorize("hasAuthority('masterdata:customer')")
     public Result<PageResult<Customer>> page(@RequestParam(defaultValue = "1") long pageNum,
@@ -47,6 +58,12 @@ public class CustomerController {
         return Result.ok(PageResult.of(page));
     }
 
+    /**
+     * 返回全部启用客户，供销售开单时下拉选择客户。
+     * 需要客户管理或销售权限。
+     *
+     * @return 启用客户列表（按编码排序）
+     */
     @GetMapping("/list")
     @PreAuthorize("hasAnyAuthority('masterdata:customer','sales')")
     public Result<List<Customer>> list() {
@@ -55,6 +72,12 @@ public class CustomerController {
                         .orderByAsc(Customer::getCustomerCode)));
     }
 
+    /**
+     * 新增客户；编码必须唯一，状态缺省为启用（status=1）。
+     * 需要 masterdata:customer（客户管理）权限。
+     *
+     * @param customer 客户信息（编码、名称、联系人等）
+     */
     @PostMapping
     @PreAuthorize("hasAuthority('masterdata:customer')")
     public Result<Void> add(@RequestBody Customer customer) {
@@ -69,6 +92,12 @@ public class CustomerController {
         return Result.ok();
     }
 
+    /**
+     * 修改客户档案信息。
+     * 需要 masterdata:customer（客户管理）权限。
+     *
+     * @param customer 客户信息，id 必填
+     */
     @PutMapping
     @PreAuthorize("hasAuthority('masterdata:customer')")
     public Result<Void> update(@RequestBody Customer customer) {
@@ -79,6 +108,12 @@ public class CustomerController {
         return Result.ok();
     }
 
+    /**
+     * 停用客户（status 置 0）而非物理删除，保留历史销售单的客户引用。
+     * 需要 masterdata:customer（客户管理）权限。
+     *
+     * @param id 待停用客户ID
+     */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('masterdata:customer')")
     public Result<Void> delete(@PathVariable Long id) {

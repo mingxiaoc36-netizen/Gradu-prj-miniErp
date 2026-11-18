@@ -14,7 +14,11 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 从数据库加载用户与权限
+ * 用户详情加载服务，实现 Spring Security 的 {@link UserDetailsService}。
+ *
+ * <p>登录认证与 JWT 过滤两个阶段都会调用它：按用户名查 SysUser，
+ * 再通过用户-角色-权限关联查询出权限编码，去重后封装成 {@link LoginUser} 返回，
+ * 从而让 Security 既拿到密码哈希校验，又拿到权限列表做授权。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -23,6 +27,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     private final SysUserMapper userMapper;
     private final SysPermissionMapper permissionMapper;
 
+    /** 按用户名加载用户及其权限，找不到则抛 UsernameNotFoundException（Security 统一按 401 处理） */
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         SysUser user = userMapper.selectOne(

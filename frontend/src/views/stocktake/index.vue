@@ -114,6 +114,17 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 盘点管理页：采用"整仓冻结"方式盘点，保证盘点期间库存不被出入库干扰。
+ * 完整状态流转：
+ *   草稿(DRAFT) --开始盘点(冻结仓库)--> 盘点中(COUNTING) --录入实盘--> 完成(差异过账并解冻) --> COMPLETED
+ *   草稿或盘点中 --取消(填写原因)--> CANCELLED（同时解冻仓库）
+ * 关键业务说明：
+ *   - 开始盘点时后端冻结仓库，暂停一切采购入库/销售出库，仅盘点流程可操作；
+ *   - 录入实盘只保存"实际清点数量"，账面数量取自冻结时的库存快照；
+ *   - 完成盘点时按 实盘 - 账面 的差异批量调整库存台账（差异过账），并生成盘点调整流水，最后解冻；
+ *   - 状态变更均带 version 做乐观锁，避免并发覆盖。
+ */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -121,27 +132,36 @@ import {
   startStocktake, inputStocktake, completeStocktake, cancelStocktake,
 } from '@/api'
 
+// ===== 列表数据 =====
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
 const query = reactive<any>({ pageNum: 1, pageSize: 10, status: '' })
 
+// ===== 新建盘点单弹窗 =====
 const createVisible = ref(false)
 const createRemark = ref('')
+
+// ===== 录入实盘弹窗 =====
 const inputVisible = ref(false)
-const inputItems = ref<any[]>([])
-const currentId = ref<number | null>(null)
+const inputItems = ref<any[]>([]) // 实盘录入行：含账面数量与用户填写的 actualQuantity
+const currentId = ref<number | null>(null) // 当前正在录入的盘点单 id
+
+// ===== 详情抽屉 =====
 const detailVisible = ref(false)
 const detail = ref<any>(null)
 
+/** 状态码 → 中文文案映射 */
 function statusText(status: string) {
   const map: Record<string, string> = { DRAFT: '草稿', COUNTING: '盘点中', COMPLETED: '已完成', CANCELLED: '已取消' }
   return map[status] || status
 }
+/** 状态码 → CSS 类名映射（样式按 status-draft 等命名，配合不同标签颜色） */
 function statusClass(status: string) {
   return 'status-' + status.toLowerCase()
 }
 
+/** 加载盘点单分页列表（条件来自 query） */
 async function loadData() {
   loading.value = true
   try {
@@ -153,11 +173,13 @@ async function loadData() {
   }
 }
 
+/** 打开新建盘点单弹窗：清空备注 */
 function openCreate() {
   createRemark.value = ''
   createVisible.value = true
 }
 
+/** 创建盘点单：初始状态为草稿，此时仓库尚未冻结 */
 async function handleCreate() {
   try {
     await createStocktake({ remark: createRemark.value })
@@ -167,6 +189,7 @@ async function handleCreate() {
   } catch (e) {}
 }
 
+/** 开始盘点（DRAFT → COUNTING）：二次确认后冻结仓库，期间暂停一切出入库 */
 async function doStart(row: any) {
   await ElMessageBox.confirm('开始盘点后将冻结仓库，暂停出入库操作，确定开始吗？', '开始盘点', { type: 'warning' })
   try {
@@ -176,6 +199,11 @@ async function doStart(row: any) {
   } catch (e) {}
 }
 
+/**
+ * 打开"录入实盘"弹窗（仅盘点中可用）：拉取明细并预填已录入的实盘数量。
+ * 注意：把后端的 null 转成 undefined，是为了让"未录入"与"录入了 0"区分开，
+ * 这样 el-input-number 才会显示占位提示，handleInput 也能据此过滤掉未录入的行。
+ */
 async function openInput(row: any) {
   currentId.value = row.id
   const res = await getStocktakeDetail(row.id)
@@ -186,6 +214,7 @@ async function openInput(row: any) {
   inputVisible.value = true
 }
 
+/** 保存实盘：只提交已录入的明细（过滤未录入行），可重复调用逐步补全 */
 async function handleInput() {
   const items = inputItems.value
     .filter((it: any) => it.actualQuantity !== undefined && it.actualQuantity !== null)
@@ -202,6 +231,7 @@ async function handleInput() {
   } catch (e) {}
 }
 
+/** 完成盘点（COUNTING → COMPLETED）：按 实盘-账面 差异过账调整库存、生成流水并解冻仓库 */
 async function doComplete(row: any) {
   await ElMessageBox.confirm('完成盘点将按差异调整库存并解除冻结，确定完成吗？', '完成盘点', { type: 'warning' })
   try {
@@ -211,6 +241,7 @@ async function doComplete(row: any) {
   } catch (e) {}
 }
 
+/** 取消盘点（DRAFT/COUNTING → CANCELLED）：须填写原因；若已冻结则同时解冻，不做差异过账 */
 async function doCancel(row: any) {
   const { value } = await ElMessageBox.prompt('请输入取消原因', '取消盘点', { inputPlaceholder: '取消原因' })
   try {
@@ -220,12 +251,17 @@ async function doCancel(row: any) {
   } catch (e) {}
 }
 
+/**
+ * 打开详情抽屉：展示账面/实盘/差异。
+ * 差异列颜色在模板中判断：差异 > 0 绿色（盘盈）、< 0 红色（盘亏）、= 0 或 null 灰色。
+ */
 async function openDetail(row: any) {
   const res = await getStocktakeDetail(row.id)
   detail.value = res.data
   detailVisible.value = true
 }
 
+/** 页面挂载：加载盘点单列表 */
 onMounted(loadData)
 </script>
 

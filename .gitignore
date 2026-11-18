@@ -1,0 +1,35 @@
+# ============ 后端（Maven / Java）============
+# 编译输出目录，全部为可重建的构建产物
+backend/target/
+*.class
+
+# ============ 前端（Node / Vite）============
+# 依赖目录与打包输出，均可由 npm install / npm run build 重建
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+
+# ============ 日志 ============
+*.log
+logs/
+
+# ============ IDE / 编辑器 ============
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+
+# ============ 操作系统 ============
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============ 临时文件 ============
+*.tmp
+*.swp
+*~

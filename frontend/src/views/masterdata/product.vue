@@ -119,18 +119,29 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 商品管理页：维护商品主数据（编码、名称、分类、规格、单位、采购价/销售价）。
+ * 商品是所有业务单据的基础：采购单、销售单、库存台账都引用商品，因此商品编码创建后不可修改。
+ * 状态流转：新建商品默认为"启用"，"停用"是逻辑删除（改 status），不影响历史单据；页面同时支持按分类树与关键字筛选。
+ */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getProductPage, getCategoryTree, addProduct, updateProduct, deleteProduct } from '@/api'
 
+// ===== 列表数据 =====
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
-const categoryTree = ref<any[]>([])
+const categoryTree = ref<any[]>([]) // 分类树，供查询栏与弹窗的 el-tree-select 使用
+
+// ===== 弹窗状态 =====
 const dialogVisible = ref(false)
-const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', categoryId: null })
 const form = reactive<any>({})
 
+// ===== 查询条件 =====
+const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', categoryId: null })
+
+/** 加载商品分页列表（条件来自 query） */
 async function loadData() {
   loading.value = true
   try {
@@ -142,6 +153,7 @@ async function loadData() {
   }
 }
 
+/** 重置查询条件（关键字、分类、回第一页）并重新加载 */
 function resetQuery() {
   query.keyword = ''
   query.categoryId = null
@@ -149,16 +161,19 @@ function resetQuery() {
   loadData()
 }
 
+/** 打开新增弹窗：重置表单，status 默认启用 */
 function openAdd() {
   Object.assign(form, { id: null, productCode: '', productName: '', categoryId: null, barcode: '', specification: '', unitName: '', purchasePrice: 0, salePrice: 0, status: 1 })
   dialogVisible.value = true
 }
 
+/** 打开编辑弹窗：拷贝行数据到 form，保留 id 走更新分支 */
 function openEdit(row: any) {
   Object.assign(form, { ...row })
   dialogVisible.value = true
 }
 
+/** 提交保存：必填校验后按 form.id 决定新增或更新，成功后关闭弹窗并刷新列表 */
 async function handleSave() {
   if (!form.productCode || !form.productName || !form.categoryId || !form.unitName) {
     ElMessage.warning('请填写完整必填项')
@@ -176,6 +191,7 @@ async function handleSave() {
   } catch (e) {}
 }
 
+/** 停用商品（逻辑删除，改 status=0）：二次确认后提交，历史单据仍保留该商品信息 */
 async function handleDelete(row: any) {
   await ElMessageBox.confirm(`确定停用商品「${row.productName}」吗？停用后不影响历史记录。`, '提示', { type: 'warning' })
   try {

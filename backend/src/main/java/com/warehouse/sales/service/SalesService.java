@@ -50,8 +50,10 @@ public class SalesService {
     private final SysUserMapper userMapper;
     private final InventoryService inventoryService;
 
+    // 事务放 Service 层：单据头与明细需原子创建；rollbackFor 让受检异常也回滚，避免半截单据
     @Transactional(rollbackFor = Exception.class)
     public Long create(SalesSaveRequest request, Long userId) {
+        // 幂等键查重：网络重试或重复点击时直接返回原单，防止重复建单
         if (StringUtils.hasText(request.getClientRequestId())) {
             SalesOrder exist = orderMapper.selectOne(Wrappers.<SalesOrder>lambdaQuery()
                     .eq(SalesOrder::getClientRequestId, request.getClientRequestId()));
@@ -79,6 +81,7 @@ public class SalesService {
         return order.getId();
     }
 
+    // 删旧明细再插新明细须原子完成，事务内执行避免其它请求读到半更新状态
     @Transactional(rollbackFor = Exception.class)
     public void update(Long id, SalesSaveRequest request) {
         SalesOrder order = orderMapper.selectByIdForUpdate(id);
@@ -86,6 +89,7 @@ public class SalesService {
             throw new BusinessException("销售单不存在");
         }
         requireStatus(order, BizConstant.DRAFT, "只有草稿状态才能编辑");
+        // 乐观锁：携带的 version 须与库中一致，防止多人同时编辑时后提交覆盖先提交
         checkVersion(order, request.getVersion());
 
         order.setCustomerId(request.getCustomerId());
@@ -100,6 +104,7 @@ public class SalesService {
         insertItems(id, request.getItems());
     }
 
+    // 确认含状态校验与更新，事务内执行保证校验通过后状态原子落库
     @Transactional(rollbackFor = Exception.class)
     public void confirm(Long id, Integer version, Long userId) {
         SalesOrder order = orderMapper.selectByIdForUpdate(id);
@@ -107,6 +112,7 @@ public class SalesService {
             throw new BusinessException("销售单不存在");
         }
         requireStatus(order, BizConstant.DRAFT, "只有草稿状态才能确认");
+        // 乐观锁校验，防止确认操作并发覆盖他人对单据的修改
         checkVersion(order, version);
 
         if (itemMapper.selectCount(Wrappers.<SalesOrderItem>lambdaQuery()
@@ -121,19 +127,24 @@ public class SalesService {
         orderMapper.updateById(order);
     }
 
+    // 整单出库扣多商品库存并写流水，与单据状态同一事务；任一商品不足则整单回滚
     @Transactional(rollbackFor = Exception.class)
     public void complete(Long id, Integer version, Long userId) {
         SalesOrder order = orderMapper.selectByIdForUpdate(id);
         if (order == null) {
             throw new BusinessException("销售单不存在");
         }
+        // 幂等：已完成直接返回，防止重复出库导致库存与流水重复记账（唯一约束兜底）
         if (BizConstant.COMPLETED.equals(order.getStatus())) {
             return;
         }
         requireStatus(order, BizConstant.CONFIRMED, "只有已确认的销售单才能出库");
+        // 乐观锁校验，避免并发出库时基于过期单据状态重复操作
         checkVersion(order, version);
 
+        // 锁住仓库行，使冻结标记检查与本次出库互斥，避免检查后被并发盘点冻结
         Warehouse warehouse = warehouseMapper.selectForUpdate(order.getWarehouseId());
+        // 盘点期间账面快照固定，若允许出库会使实盘与账面失去可比性
         if (warehouse.getActiveStocktakeId() != null) {
             throw new BusinessException("仓库正在盘点，暂不能出库");
         }
@@ -144,6 +155,7 @@ public class SalesService {
                         .orderByAsc(SalesOrderItem::getProductId));
 
         // 预查商品名称，用于库存不足时给出友好提示
+        // 按商品去重后一次性取回，避免出库循环中反复查库；逐项出库失败由事务回滚整单
         Map<Long, String> productNames = items.stream()
                 .map(SalesOrderItem::getProductId).distinct()
                 .collect(Collectors.toMap(Function.identity(), pid -> {
@@ -169,18 +181,21 @@ public class SalesService {
         orderMapper.updateById(order);
     }
 
+    // 取消需原子更新单据状态与审计字段；rollbackFor 保证受检异常同样回滚
     @Transactional(rollbackFor = Exception.class)
     public void cancel(Long id, Integer version, String reason, Long userId) {
         SalesOrder order = orderMapper.selectByIdForUpdate(id);
         if (order == null) {
             throw new BusinessException("销售单不存在");
         }
+        // 幂等：已取消直接返回，避免重复取消覆盖原有的取消原因与时间
         if (BizConstant.CANCELLED.equals(order.getStatus())) {
             return;
         }
         if (!BizConstant.DRAFT.equals(order.getStatus()) && !BizConstant.CONFIRMED.equals(order.getStatus())) {
             throw new BusinessException("已完成的销售单不能取消");
         }
+        // 乐观锁校验，防止并发取消/编辑导致状态相互覆盖
         checkVersion(order, version);
 
         order.setStatus(BizConstant.CANCELLED);
@@ -248,6 +263,7 @@ public class SalesService {
             return;
         }
         List<Long> ids = items.stream().map(SalesOrderItem::getProductId).distinct().toList();
+        // 批量查商品后在内存建 id 索引，避免逐条明细查库造成 N+1 查询
         Map<Long, Product> productMap = productMapper.selectBatchIds(ids).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
         for (SalesOrderItem item : items) {
@@ -265,6 +281,7 @@ public class SalesService {
             return;
         }
         List<Long> customerIds = orders.stream().map(SalesOrder::getCustomerId).distinct().toList();
+        // 先批量取回全部客户再建 Map，避免分页记录逐条查库（N+1 查询）
         Map<Long, String> customerNames = customerMapper.selectBatchIds(customerIds).stream()
                 .collect(Collectors.toMap(Customer::getId, Customer::getCustomerName, (a, b) -> a));
         for (SalesOrder order : orders) {
@@ -294,6 +311,7 @@ public class SalesService {
     }
 
     private String generateOrderNo() {
+        // 销售单号：SO 前缀 + 毫秒时间戳 + 3 位随机数，兼顾可读与唯一
         return "SO" + System.currentTimeMillis()
                 + String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
     }

@@ -1,6 +1,10 @@
 <template>
+  <!--
+    主布局：已登录页面的统一外壳。整体左右两栏——左侧深色侧边栏（Logo + 权限菜单），
+    右侧主区域由顶部栏（面包屑 + 用户下拉）和内容区（router-view 渲染子页面）组成。
+  -->
   <div class="layout">
-    <!-- 左侧深色侧边栏 -->
+    <!-- 左侧深色侧边栏：Logo + 按权限过滤后的导航菜单 -->
     <aside class="sidebar">
       <div class="logo">
         <span class="logo-icon">📦</span>
@@ -27,8 +31,9 @@
       </el-scrollbar>
     </aside>
 
-    <!-- 右侧主区域 -->
+    <!-- 右侧主区域：顶部栏 + 内容区 -->
     <div class="main">
+      <!-- 顶部栏：左侧面包屑显示当前页面标题，右侧为用户下拉菜单 -->
       <header class="header">
         <div class="header-left">
           <span class="breadcrumb">{{ route.meta.title }}</span>
@@ -41,6 +46,7 @@
           </span>
           <template #dropdown>
             <el-dropdown-menu>
+              <!-- 角色信息仅作只读展示（disabled），当前实现不在此处切换角色 -->
               <el-dropdown-item disabled>
                 角色：{{ userStore.roles.join(' / ') || '无' }}
               </el-dropdown-item>
@@ -50,6 +56,7 @@
         </el-dropdown>
       </header>
 
+      <!-- 内容区：由 router-view 渲染当前子路由对应的业务页面 -->
       <main class="content">
         <router-view />
       </main>
@@ -66,14 +73,17 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
+// 当前高亮菜单：与当前路由路径保持一致
 const activeMenu = computed(() => route.path)
 
+// 头像文字：取姓名首字，未设置时默认显示"用"
 const avatarText = computed(() => {
   const name = userStore.realName || userStore.username || '用'
   return name.charAt(0)
 })
 
 // 菜单配置（含权限码，按权限过滤）
+// 每项 perm 对应后端权限码；带 children 的项为可展开的菜单分组
 const menus = [
   { path: '/dashboard', title: '统计看板', icon: 'Odometer', perm: 'dashboard' },
   {
@@ -99,6 +109,7 @@ const menus = [
   },
 ]
 
+// 按用户权限过滤菜单：分组需同时过滤子项，子项为空则隐藏整个分组
 const visibleMenus = computed(() => {
   return menus.filter((menu) => {
     if (menu.children) {
@@ -110,6 +121,7 @@ const visibleMenus = computed(() => {
   })
 })
 
+// 用户下拉命令处理：退出登录时清空用户状态并跳回登录页
 function handleCommand(command: string) {
   if (command === 'logout') {
     userStore.logout()
@@ -117,6 +129,7 @@ function handleCommand(command: string) {
   }
 }
 
+// 挂载后若缺少用户信息则拉取，用于刷新页面后恢复角色与权限
 onMounted(() => {
   if (!userStore.realName) {
     userStore.fetchInfo().catch(() => {})

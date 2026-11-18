@@ -31,6 +31,7 @@ public class InventoryService {
                         String bizType, Long bizOrderId, String bizOrderNo, Long bizItemId,
                         Long operatorId, String remark) {
         Inventory inv = lockOrCreate(warehouseId, productId);
+        // 流水三要素：before 为变动前库存，after = before + 本次变动量，据此每笔流水都可追溯
         BigDecimal before = inv.getQuantity();
         BigDecimal after = before.add(qty);
         updateInventory(inv, after);
@@ -44,13 +45,16 @@ public class InventoryService {
     public void stockOut(Long warehouseId, Long productId, BigDecimal qty,
                          String bizType, Long bizOrderId, String bizOrderNo, Long bizItemId,
                          Long operatorId, String remark) {
+        // 行级锁锁定库存行，防止并发出库把库存扣成负数（超卖）
         Inventory inv = inventoryMapper.selectForUpdate(warehouseId, productId);
+        // 库存充足校验：不足立即抛异常，由调用方事务回滚整单，不留下部分扣减
         if (inv == null || inv.getQuantity().compareTo(qty) < 0) {
             throw new BusinessException("库存不足");
         }
         BigDecimal before = inv.getQuantity();
         BigDecimal after = before.subtract(qty);
         updateInventory(inv, after);
+        // 出库按负的变动量记账，使 before + change = after 与入库、盘点口径一致
         writeRecord(bizType, bizOrderId, bizOrderNo, bizItemId, warehouseId, productId,
                 qty.negate(), before, after, operatorId, remark);
     }
@@ -64,6 +68,7 @@ public class InventoryService {
         Inventory inv = lockOrCreate(warehouseId, productId);
         BigDecimal before = inv.getQuantity();
         BigDecimal after = before.add(difference);
+        // 差异可正可负，但调整后的账面库存不允许为负
         if (after.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException("盘点调整后库存不能为负");
         }
@@ -76,6 +81,7 @@ public class InventoryService {
      * 锁定库存行，不存在时在仓库锁保护下创建零库存行
      */
     private Inventory lockOrCreate(Long warehouseId, Long productId) {
+        // 先加行锁；库存行不存在（首次入库）时新建零库存行，再重新加锁取回
         Inventory inv = inventoryMapper.selectForUpdate(warehouseId, productId);
         if (inv == null) {
             Inventory created = new Inventory();
@@ -85,6 +91,7 @@ public class InventoryService {
             created.setMinimumQuantity(BigDecimal.ZERO);
             created.setVersion(0);
             inventoryMapper.insert(created);
+            // 重新加锁读取，拿到数据库落库后的行（含主键与 version），供本次变动使用
             inv = inventoryMapper.selectForUpdate(warehouseId, productId);
         }
         return inv;
@@ -92,6 +99,7 @@ public class InventoryService {
 
     private void updateInventory(Inventory inv, BigDecimal newQuantity) {
         inv.setQuantity(newQuantity);
+        // 版本号自增，配合乐观锁插件防止并发更新相互覆盖
         inv.setVersion(inv.getVersion() + 1);
         inventoryMapper.updateById(inv);
     }
@@ -107,6 +115,7 @@ public class InventoryService {
         record.setBizItemId(bizItemId);
         record.setWarehouseId(warehouseId);
         record.setProductId(productId);
+        // 三要素满足 before + change = after，任一时点都能反推并核对库存变化
         record.setChangeQuantity(change);
         record.setBeforeQuantity(before);
         record.setAfterQuantity(after);
@@ -117,6 +126,7 @@ public class InventoryService {
     }
 
     private String generateRecordNo() {
+        // 流水号：IR 前缀 + 毫秒时间戳 + 3 位随机数，降低同毫秒内重号概率
         return "IR" + System.currentTimeMillis()
                 + String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
     }

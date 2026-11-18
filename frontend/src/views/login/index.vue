@@ -35,24 +35,38 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 登录页：系统的入口，负责用户身份认证。
+ * 关键流程：填写用户名/密码 → 前端表单校验 → 调用 userStore.login 请求后端登录接口
+ *          → 由 store 保存 token 与用户信息 → 成功后跳转首页（/）。
+ * 登录态的后续维护（token 注入、失效跳回登录页）由 store 与 axios 拦截器负责，本页不处理。
+ */
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 
+// ===== 路由与状态仓库 =====
 const router = useRouter()
 const userStore = useUserStore()
 
-const formRef = ref()
-const loading = ref(false)
-const form = reactive({ username: 'admin', password: '123456' })
+// ===== 表单状态 =====
+const formRef = ref() // 表单实例，用于手动触发校验
+const loading = ref(false) // 登录按钮的加载态，防止重复提交
+const form = reactive({ username: 'admin', password: '123456' }) // 默认填入演示账号，方便体验
 
+// ===== 表单校验规则 =====
+// 用户名、密码均为必填，失去焦点时校验
 const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
+/**
+ * 处理登录：先校验表单，再调用 store 的 login 完成认证，成功后跳转首页。
+ * 失败时错误信息已由请求拦截器统一提示，这里只负责收尾（关闭 loading）。
+ */
 async function handleLogin() {
   await formRef.value.validate()
   loading.value = true

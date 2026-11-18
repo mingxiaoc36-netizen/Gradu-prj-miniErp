@@ -98,40 +98,55 @@
 </template>
 
 <script setup lang="ts">
+/*
+ * 库存管理页：只读展示两个维度的数据，并提供唯一的写操作——设置最低库存预警线。
+ * ① 实时库存：来自库存台账，当前库存由采购入库/销售出库/盘点差异过账共同驱动；
+ *    当"当前库存 ≤ 最低库存且最低库存 > 0"时标记为低库存（isLow），提醒及时补货。
+ * ② 库存流水：每次库存变动都会记一条不可修改的流水（变动前/变动量/变动后/来源单号），用于追溯。
+ * 本页不直接增减库存，库存变化只由采购入库、销售出库、盘点完成三个业务动作产生。
+ */
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getInventoryPage, getRecordPage, setMinimum, getProductList } from '@/api'
 
-const activeTab = ref('stock')
-const products = ref<any[]>([])
+// ===== 页面状态 =====
+const activeTab = ref('stock') // 当前标签页：stock=实时库存，record=库存流水
+const products = ref<any[]>([]) // 商品列表，供流水页的商品筛选下拉使用
 
+// ===== 实时库存列表 =====
 const stockLoading = ref(false)
 const stockList = ref<any[]>([])
 const stockTotal = ref(0)
 const stockQuery = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', lowStock: false })
 
+// ===== 库存流水列表 =====
 const recordLoading = ref(false)
 const recordList = ref<any[]>([])
 const recordTotal = ref(0)
 const recordQuery = reactive<any>({ pageNum: 1, pageSize: 10, bizType: '', productId: null })
 
+// ===== 设置最低库存弹窗 =====
 const minDialog = ref(false)
-const currentRow = ref<any>(null)
+const currentRow = ref<any>(null) // 当前正在设置预警线的库存行
 const minQuantity = ref(0)
 
+/** 判断是否低库存：最低库存需大于 0，且当前库存已降到阈值及以下 */
 function isLow(row: any) {
   return Number(row.minimumQuantity) > 0 && Number(row.quantity) <= Number(row.minimumQuantity)
 }
 
+/** 流水业务类型 → 中文文案 */
 function bizTypeText(type: string) {
   const map: Record<string, string> = { PURCHASE_IN: '采购入库', SALES_OUT: '销售出库', STOCKTAKE_ADJUST: '盘点调整' }
   return map[type] || type
 }
+/** 流水业务类型 → 标签颜色：入库绿、出库红、盘点调整橙 */
 function bizTypeTag(type: string) {
   const map: Record<string, string> = { PURCHASE_IN: 'success', SALES_OUT: 'danger', STOCKTAKE_ADJUST: 'warning' }
   return (map[type] || 'info') as any
 }
 
+/** 加载实时库存列表（条件来自 stockQuery） */
 async function loadStock() {
   stockLoading.value = true
   try {
@@ -143,6 +158,7 @@ async function loadStock() {
   }
 }
 
+/** 加载库存流水列表（条件来自 recordQuery） */
 async function loadRecord() {
   recordLoading.value = true
   try {
@@ -154,12 +170,14 @@ async function loadRecord() {
   }
 }
 
+/** 打开"设置最低库存"弹窗：记录目标行并回填当前预警线 */
 function openMinimum(row: any) {
   currentRow.value = row
   minQuantity.value = Number(row.minimumQuantity)
   minDialog.value = true
 }
 
+/** 保存最低库存：提交后刷新实时库存，使低库存标记立即更新 */
 async function handleSetMinimum() {
   try {
     await setMinimum(currentRow.value.id, { minimumQuantity: minQuantity.value })
@@ -169,6 +187,7 @@ async function handleSetMinimum() {
   } catch (e) {}
 }
 
+/** 页面挂载：同时加载实时库存、库存流水，并拉取商品列表供筛选 */
 onMounted(async () => {
   loadStock()
   loadRecord()

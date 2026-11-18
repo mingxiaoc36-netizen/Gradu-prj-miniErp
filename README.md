@@ -39,15 +39,50 @@
 
 ## 运行说明
 
+### 一键启动（推荐）
+
+在项目根目录 `仓库进销存系统/` 下任选一种：
+
+| 场景 | 命令 |
+|---|---|
+| Windows（双击或终端） | `start.bat`，或终端执行 `.\start.bat` |
+| Git Bash / Linux / macOS | `bash start.sh` |
+
+脚本会自动完成这些事：
+
+1. 把 `JAVA_HOME` 指向 JDK 17 并把 Maven 加入 `PATH`（本机系统默认是 JDK 8，且 `java` 命令指向损坏路径，直接手动启动会失败）
+2. 首次运行自动执行 `npm install`
+3. 先启动后端（8080），**等后端就绪后**再启动前端（5173），避免打开页面时接口报错
+4. `start.bat` 打开两个独立窗口分别运行前后端；`start.sh` 后端放后台（日志写临时文件）、前端放前台
+
+启动后访问：
+
+- 前端页面：http://localhost:5173
+- 后端接口：http://localhost:8080
+- H2 控制台：http://localhost:8080/h2-console（JDBC URL `jdbc:h2:mem:warehouse`，用户名 `sa`，密码留空）
+- 默认账号：`admin` / `123456`
+
+> **请访问 `localhost`，不要写 `127.0.0.1`**：本机 Vite 5 默认只监听 IPv6 `[::1]:5173`。
+> 如需用 `127.0.0.1` 或同一局域网的其他设备访问，可在 `frontend/vite.config.ts` 的 `server` 中加一行 `host: true`。
+
+**停止服务**：`start.bat` 关闭那两个黑色窗口即可；`start.sh` 按 `Ctrl+C`。
+若 8080 被残留进程占用，先查 PID 再结束：`netstat -ano | findstr :8080` → `taskkill /F /PID <PID>`。
+
+**换机器 / 安装路径变了**：改两个脚本顶部的 `WAREHOUSE_JAVA_HOME` 与 `WAREHOUSE_MAVEN_HOME`，
+或先设置同名环境变量再运行（脚本优先使用环境变量的值）。
+
+> `start.bat` 内容保持纯英文：Windows 的 `cmd.exe` 按系统 GBK 代码页解析 `.bat`，
+> 文件里写中文会导致引号错乱、脚本无法执行，所以中文说明统一放在本文件。
+
 ### 环境要求
 
 - JDK 17（本机已装：`D:\HMCL-3.5.7\jdk-17.0.11.9-hotspot`）
 - Maven 3.9（本机已装：`D:\tools\apache-maven-3.9.9`）
 - Node.js 18+
 
-> 本机 `java` 命令可能指向损坏路径，请使用 JDK 17 完整路径，或正确配置 `JAVA_HOME`。
+### 手动分步启动（脚本不可用时使用）
 
-### 启动后端（端口 8080）
+后端（端口 8080）：
 
 ```bash
 export JAVA_HOME="D:/HMCL-3.5.7/jdk-17.0.11.9-hotspot"
@@ -56,9 +91,8 @@ cd backend
 ```
 
 后端启动后自动在内存 H2 数据库建表并灌入种子数据，无需安装 MySQL。
-H2 控制台：http://localhost:8080/h2-console （JDBC URL: `jdbc:h2:mem:warehouse`，用户名 `sa`，密码留空）
 
-### 启动前端（端口 5173）
+前端（端口 5173）：
 
 ```bash
 cd frontend

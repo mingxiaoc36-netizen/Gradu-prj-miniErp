@@ -25,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 用户管理
+ * 用户管理：系统账号的新建、修改、查询、角色分配与密码重置。
+ * URL 前缀 /api/system/user；所有接口均需 system:user（用户管理）权限。
  */
 @RestController
 @RequestMapping("/api/system/user")
@@ -36,6 +37,15 @@ public class UserController {
     private final SysUserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
 
+    /**
+     * 分页查询用户，支持按用户名/姓名模糊搜索；返回时清空密码哈希并附带角色ID列表。
+     * 需要 system:user（用户管理）权限。
+     *
+     * @param pageNum  页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword  可选，匹配用户名或姓名
+     * @return 用户分页结果（已脱敏，不含密码哈希）
+     */
     @GetMapping("/page")
     @PreAuthorize("hasAuthority('system:user')")
     public Result<PageResult<SysUser>> page(@RequestParam(defaultValue = "1") long pageNum,
@@ -54,6 +64,12 @@ public class UserController {
         return Result.ok(PageResult.of(page));
     }
 
+    /**
+     * 新建用户：用户名唯一，密码加密存储，并保存所选角色。
+     * 需要 system:user（用户管理）权限。
+     *
+     * @param request 用户保存请求，含用户名、密码、姓名、电话、状态与角色ID列表
+     */
     @PostMapping
     @PreAuthorize("hasAuthority('system:user')")
     public Result<Void> add(@RequestBody UserSaveRequest request) {
@@ -75,6 +91,12 @@ public class UserController {
         return Result.ok();
     }
 
+    /**
+     * 修改用户基本信息；密码留空则不改，传角色ID列表时先删后增、重新分配角色。
+     * 需要 system:user（用户管理）权限。
+     *
+     * @param request 用户保存请求，id 必填，其余为待更新字段
+     */
     @PutMapping
     @PreAuthorize("hasAuthority('system:user')")
     public Result<Void> update(@RequestBody UserSaveRequest request) {
@@ -100,6 +122,13 @@ public class UserController {
         return Result.ok();
     }
 
+    /**
+     * 管理员重置指定用户的登录密码（加密存储）。
+     * 需要 system:user（用户管理）权限。
+     *
+     * @param id   待重置密码的用户ID
+     * @param body 请求体，键 password 为新密码
+     */
     @PutMapping("/{id}/reset-password")
     @PreAuthorize("hasAuthority('system:user')")
     public Result<Void> resetPassword(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {

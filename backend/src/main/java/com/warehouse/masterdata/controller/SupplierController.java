@@ -23,7 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 供应商管理
+ * 供应商管理：维护供货方档案，供采购单选择供应商。
+ * URL 前缀 /api/masterdata/supplier；增删改与分页需 masterdata:supplier（供应商管理）权限，
+ * 下拉列表放宽为供应商管理或采购权限。
  */
 @RestController
 @RequestMapping("/api/masterdata/supplier")
@@ -32,6 +34,15 @@ public class SupplierController {
 
     private final SupplierMapper supplierMapper;
 
+    /**
+     * 分页查询供应商档案，支持按编码/名称/联系人模糊搜索。
+     * 需要 masterdata:supplier（供应商管理）权限。
+     *
+     * @param pageNum  页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword  可选，匹配编码、名称或联系人
+     * @return 供应商分页结果
+     */
     @GetMapping("/page")
     @PreAuthorize("hasAuthority('masterdata:supplier')")
     public Result<PageResult<Supplier>> page(@RequestParam(defaultValue = "1") long pageNum,
@@ -47,6 +58,12 @@ public class SupplierController {
         return Result.ok(PageResult.of(page));
     }
 
+    /**
+     * 返回全部启用供应商，供采购开单时下拉选择供货方。
+     * 需要供应商管理或采购权限。
+     *
+     * @return 启用供应商列表（按编码排序）
+     */
     @GetMapping("/list")
     @PreAuthorize("hasAnyAuthority('masterdata:supplier','purchase')")
     public Result<List<Supplier>> list() {
@@ -55,6 +72,12 @@ public class SupplierController {
                         .orderByAsc(Supplier::getSupplierCode)));
     }
 
+    /**
+     * 新增供应商；编码必须唯一，状态缺省为启用（status=1）。
+     * 需要 masterdata:supplier（供应商管理）权限。
+     *
+     * @param supplier 供应商信息（编码、名称、联系人等）
+     */
     @PostMapping
     @PreAuthorize("hasAuthority('masterdata:supplier')")
     public Result<Void> add(@RequestBody Supplier supplier) {
@@ -69,6 +92,12 @@ public class SupplierController {
         return Result.ok();
     }
 
+    /**
+     * 修改供应商档案信息。
+     * 需要 masterdata:supplier（供应商管理）权限。
+     *
+     * @param supplier 供应商信息，id 必填
+     */
     @PutMapping
     @PreAuthorize("hasAuthority('masterdata:supplier')")
     public Result<Void> update(@RequestBody Supplier supplier) {
@@ -79,6 +108,12 @@ public class SupplierController {
         return Result.ok();
     }
 
+    /**
+     * 停用供应商（status 置 0）而非物理删除，保留历史采购单的供应商引用。
+     * 需要 masterdata:supplier（供应商管理）权限。
+     *
+     * @param id 待停用供应商ID
+     */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('masterdata:supplier')")
     public Result<Void> delete(@PathVariable Long id) {
