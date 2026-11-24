@@ -100,7 +100,7 @@
           </el-table-column>
           <el-table-column label="差异" width="90" align="right">
             <template #default="{ row }">
-              <span v-if="row.differenceQuantity !== null" :style="{ color: Number(row.differenceQuantity) > 0 ? '#16a34a' : (Number(row.differenceQuantity) < 0 ? '#ef4444' : '#71717a') }">
+              <span v-if="row.differenceQuantity !== null" :style="{ color: Number(row.differenceQuantity) > 0 ? 'var(--success-strong)' : (Number(row.differenceQuantity) < 0 ? 'var(--danger-strong)' : 'var(--text-secondary)') }">
                 {{ Number(row.differenceQuantity) > 0 ? '+' : '' }}{{ row.differenceQuantity }}
               </span>
               <span v-else>-</span>
@@ -265,13 +265,3 @@ async function openDetail(row: any) {
 onMounted(loadData)
 </script>
 
-<style scoped>
-.create-tip {
-  font-size: 12px;
-  color: #d97706;
-  background: #fffbeb;
-  padding: 8px 12px;
-  border-radius: 6px;
-  margin-bottom: 4px;
-}
-</style>

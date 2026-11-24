@@ -104,7 +104,7 @@ const router = createRouter({
 
 // 全局前置守卫：每次跳转先更新浏览器标题，再按 token 控制登录访问
 router.beforeEach((to, _from, next) => {
-  document.title = `${to.meta.title || ''} - 小型仓库进销存管理系统`
+  document.title = `${to.meta.title || ''} - 仓库管理系统`
   const token = localStorage.getItem('token')
   if (to.path === '/login') {
     next()

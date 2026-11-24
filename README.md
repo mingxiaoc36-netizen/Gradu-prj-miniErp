@@ -1,6 +1,6 @@
 # 基于 Spring Boot 的小型仓库进销存管理系统
 
-面向小型仓库的进销存一体化管理系统，覆盖采购、销售、库存、盘点四大业务闭环，并实现 RBAC 权限控制与库存事务一致性。
+面向电子产品仓储经营场景的进销存一体化管理系统，覆盖采购、销售、库存、盘点四大业务闭环，并实现 RBAC 权限控制与库存事务一致性。演示数据为智能手机、平板、智能穿戴、笔记本、显示器、外设与网络设备等电子产品。
 
 ## 技术栈
 
@@ -8,7 +8,7 @@
 |---|---|
 | 后端 | Java 17 · Spring Boot 3.2 · Spring Security + JWT · MyBatis-Plus · H2（MySQL 兼容模式） |
 | 前端 | Vue 3 · TypeScript · Vite · Element Plus · Pinia · Vue Router |
-| 样式 | 参考帝杰安智慧工厂（Fantastic-admin + shadcn 中性色）风格 |
+| 样式 | 对齐帝杰安智慧工厂（Fantastic-admin + shadcn 蓝白主题，企业蓝 #1552ff） |
 
 ## 功能清单
 

@@ -68,7 +68,7 @@
             <el-table-column prop="beforeQuantity" label="变动前" width="90" align="right" />
             <el-table-column label="变动量" width="90" align="right">
               <template #default="{ row }">
-                <span :style="{ color: Number(row.changeQuantity) > 0 ? '#16a34a' : '#ef4444' }">
+                <span :style="{ color: Number(row.changeQuantity) > 0 ? 'var(--success-strong)' : 'var(--danger-strong)' }">
                   {{ Number(row.changeQuantity) > 0 ? '+' : '' }}{{ row.changeQuantity }}
                 </span>
               </template>

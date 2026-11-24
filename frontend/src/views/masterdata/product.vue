@@ -3,73 +3,137 @@
     <div class="page-header">
       <div>
         <div class="page-title">商品管理</div>
-        <div class="page-subtitle">维护商品主数据</div>
+        <div class="page-subtitle">维护智能终端与电脑办公类电子产品主数据</div>
       </div>
-      <el-button type="primary" @click="openAdd">新增商品</el-button>
+      <div class="page-header-actions">
+        <el-button type="primary" @click="openAdd">
+          <el-icon><Plus /></el-icon>
+          新增商品
+        </el-button>
+      </div>
     </div>
 
-    <div class="card-panel">
-      <div class="search-bar">
-        <el-input v-model="query.keyword" placeholder="编码 / 名称 / 条码" clearable style="width: 220px" @keyup.enter="loadData" />
-        <el-tree-select
-          v-model="query.categoryId"
-          :data="categoryTree"
-          :props="{ label: 'categoryName', value: 'id', children: 'children' }"
-          placeholder="全部分类"
+    <div class="card-panel product-workspace">
+      <!-- 左侧分类树：对齐帝杰安产品/库存页的分类侧栏 -->
+      <aside class="category-aside">
+        <div class="aside-head">
+          <span>商品分类</span>
+          <el-tag type="info" size="small">{{ categoryCount }} 类</el-tag>
+        </div>
+        <el-input
+          v-model="categoryFilter"
+          class="category-search"
+          placeholder="搜索分类"
           clearable
-          check-strictly
-          style="width: 180px"
-          @change="loadData"
+          :prefix-icon="Search"
         />
-        <el-button type="primary" @click="loadData">查询</el-button>
-        <el-button @click="resetQuery">重置</el-button>
-      </div>
+        <el-scrollbar class="category-scroll">
+          <el-tree
+            ref="categoryTreeRef"
+            :data="categoryTreeWithAll"
+            :props="{ label: 'categoryName', children: 'children' }"
+            node-key="id"
+            default-expand-all
+            highlight-current
+            :expand-on-click-node="false"
+            :filter-node-method="filterCategoryNode"
+            @node-click="handleCategoryClick"
+          >
+            <template #default="{ data }">
+              <span class="category-node">
+                <el-icon>
+                  <component :is="data.id === ALL_CATEGORY ? 'Grid' : (data.children && data.children.length ? 'Folder' : 'Document')" />
+                </el-icon>
+                <span class="category-name">{{ data.categoryName }}</span>
+              </span>
+            </template>
+          </el-tree>
+        </el-scrollbar>
+      </aside>
 
-      <el-table :data="list" v-loading="loading">
-        <el-table-column prop="productCode" label="编码" width="110" />
-        <el-table-column prop="productName" label="商品名称" min-width="160" />
-        <el-table-column prop="categoryName" label="分类" width="110" />
-        <el-table-column prop="specification" label="规格" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="unitName" label="单位" width="70" align="center" />
-        <el-table-column prop="purchasePrice" label="采购价(¥)" width="100" align="right" />
-        <el-table-column prop="salePrice" label="销售价(¥)" width="100" align="right" />
-        <el-table-column label="状态" width="80" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '启用' : '停用' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="140" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">停用</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <!-- 右侧商品表 -->
+      <section class="product-main">
+        <div class="search-bar">
+          <el-input
+            v-model="query.keyword"
+            placeholder="编码 / 名称 / 条码"
+            clearable
+            style="width: 240px"
+            @keyup.enter="loadData"
+          />
+          <el-button type="primary" @click="loadData">查询</el-button>
+          <el-button @click="resetQuery">重置</el-button>
+          <span class="result-count">共 {{ total }} 件电子产品</span>
+        </div>
 
-      <div class="pagination-wrap">
-        <el-pagination
-          v-model:current-page="query.pageNum"
-          v-model:page-size="query.pageSize"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          @size-change="loadData"
-          @current-change="loadData"
-        />
-      </div>
+        <el-table :data="list" v-loading="loading">
+          <el-table-column label="商品信息" min-width="280">
+            <template #default="{ row }">
+              <div class="product-cell">
+                <span class="product-thumb">
+                  <el-icon><Goods /></el-icon>
+                </span>
+                <div class="product-text">
+                  <b>{{ row.productName }}</b>
+                  <small>{{ row.productCode }}<template v-if="row.barcode"> · {{ row.barcode }}</template></small>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="categoryName" label="分类" width="110" />
+          <el-table-column prop="specification" label="规格" min-width="170" show-overflow-tooltip />
+          <el-table-column prop="unitName" label="单位" width="70" align="center" />
+          <el-table-column label="采购价" width="110" align="right">
+            <template #default="{ row }">
+              <span class="tabular-nums">¥{{ money(row.purchasePrice) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="销售价" width="110" align="right">
+            <template #default="{ row }">
+              <span class="price-text tabular-nums">¥{{ money(row.salePrice) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">
+                {{ row.status === 1 ? '启用' : '停用' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="130" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="danger" @click="handleDelete(row)">停用</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pagination-wrap">
+          <el-pagination
+            v-model:current-page="query.pageNum"
+            v-model:page-size="query.pageSize"
+            :total="total"
+            :page-sizes="[10, 20, 50]"
+            layout="total, sizes, prev, pager, next"
+            @size-change="loadData"
+            @current-change="loadData"
+          />
+        </div>
+      </section>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑商品' : '新增商品'" width="560px">
-      <el-form :model="form" label-width="90px">
+    <!-- 新增 / 编辑商品 -->
+    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑商品' : '新增商品'" width="640px">
+      <el-form :model="form" label-width="92px">
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="商品编码" required>
-              <el-input v-model="form.productCode" :disabled="!!form.id" />
+              <el-input v-model="form.productCode" :disabled="!!form.id" placeholder="如：P009" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="商品名称" required>
-              <el-input v-model="form.productName" />
+              <el-input v-model="form.productName" placeholder="如：华为 Mate 70 Pro" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -79,23 +143,24 @@
                 :data="categoryTree"
                 :props="{ label: 'categoryName', value: 'id', children: 'children' }"
                 check-strictly
+                placeholder="请选择分类"
                 style="width: 100%"
               />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="条码">
-              <el-input v-model="form.barcode" />
+              <el-input v-model="form.barcode" placeholder="扫码或手动录入" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="规格">
-              <el-input v-model="form.specification" />
+            <el-form-item label="规格型号">
+              <el-input v-model="form.specification" placeholder="如：12GB+512GB" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="计量单位" required>
-              <el-input v-model="form.unitName" placeholder="如：箱 / 袋 / 瓶" />
+              <el-input v-model="form.unitName" placeholder="如：台 / 件 / 套" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -120,19 +185,24 @@
 
 <script setup lang="ts">
 /*
- * 商品管理页：维护商品主数据（编码、名称、分类、规格、单位、采购价/销售价）。
- * 商品是所有业务单据的基础：采购单、销售单、库存台账都引用商品，因此商品编码创建后不可修改。
- * 状态流转：新建商品默认为"启用"，"停用"是逻辑删除（改 status），不影响历史单据；页面同时支持按分类树与关键字筛选。
+ * 商品管理页：帝杰安智慧工厂风格的「左分类树 + 右商品表」布局。
+ * 商品定位为电子产品（智能手机 / 平板 / 穿戴 / 智能家居 / 笔记本 / 显示器 / 外设 / 网络设备）。
+ * 业务逻辑保持不变：分页查询、分类筛选、新增/编辑、停用（逻辑删除）。
  */
-import { onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 import { getProductPage, getCategoryTree, addProduct, updateProduct, deleteProduct } from '@/api'
+
+const ALL_CATEGORY = '__all__'
 
 // ===== 列表数据 =====
 const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
-const categoryTree = ref<any[]>([]) // 分类树，供查询栏与弹窗的 el-tree-select 使用
+const categoryTree = ref<any[]>([])
+const categoryTreeRef = ref()
+const categoryFilter = ref('')
 
 // ===== 弹窗状态 =====
 const dialogVisible = ref(false)
@@ -140,6 +210,22 @@ const form = reactive<any>({})
 
 // ===== 查询条件 =====
 const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', categoryId: null })
+
+// 左侧树：追加“全部商品”根节点
+const categoryTreeWithAll = computed(() => [
+  { id: ALL_CATEGORY, categoryName: '全部商品', children: categoryTree.value },
+])
+
+// 分类数量（仅一级 + 二级）
+const categoryCount = computed(() => {
+  const count = (nodes: any[]): number =>
+    nodes.reduce((sum, node) => sum + 1 + (node.children?.length ? count(node.children) : 0), 0)
+  return count(categoryTree.value)
+})
+
+function money(value: any) {
+  return Number(value || 0).toFixed(2)
+}
 
 /** 加载商品分页列表（条件来自 query） */
 async function loadData() {
@@ -158,12 +244,42 @@ function resetQuery() {
   query.keyword = ''
   query.categoryId = null
   query.pageNum = 1
+  categoryFilter.value = ''
+  categoryTreeRef.value?.setCurrentKey(ALL_CATEGORY)
   loadData()
 }
 
+/** 点击分类节点：切换筛选并回到第一页 */
+function handleCategoryClick(data: any) {
+  query.categoryId = data.id === ALL_CATEGORY ? null : data.id
+  query.pageNum = 1
+  loadData()
+}
+
+/** 分类树关键字过滤 */
+function filterCategoryNode(value: string, data: any) {
+  if (!value) return true
+  return String(data.categoryName || '').includes(value)
+}
+
+watch(categoryFilter, (value) => {
+  categoryTreeRef.value?.filter(value)
+})
+
 /** 打开新增弹窗：重置表单，status 默认启用 */
 function openAdd() {
-  Object.assign(form, { id: null, productCode: '', productName: '', categoryId: null, barcode: '', specification: '', unitName: '', purchasePrice: 0, salePrice: 0, status: 1 })
+  Object.assign(form, {
+    id: null,
+    productCode: '',
+    productName: '',
+    categoryId: null,
+    barcode: '',
+    specification: '',
+    unitName: '',
+    purchasePrice: 0,
+    salePrice: 0,
+    status: 1,
+  })
   dialogVisible.value = true
 }
 
@@ -205,5 +321,162 @@ onMounted(async () => {
   loadData()
   const res = await getCategoryTree()
   categoryTree.value = res.data
+  await nextTick()
+  categoryTreeRef.value?.setCurrentKey(ALL_CATEGORY)
 })
 </script>
+
+<style scoped>
+/* 工作区：左树右表 */
+.product-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 560px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.category-aside {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 216px;
+  padding: 14px 12px;
+  background: var(--surface-subtle);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.aside-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.category-search {
+  margin-bottom: 8px;
+}
+
+.category-search :deep(.el-input__wrapper) {
+  min-height: 30px;
+  background: var(--surface);
+}
+
+.category-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.category-node {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.category-node .el-icon {
+  flex-shrink: 0;
+  font-size: 15px;
+  color: var(--text-disabled);
+}
+
+.category-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-aside :deep(.el-tree) {
+  background: transparent;
+}
+
+.category-aside :deep(.el-tree-node__content) {
+  height: 32px;
+  margin: 1px 0;
+}
+
+.category-aside :deep(.el-tree-node.is-current > .el-tree-node__content) .el-icon {
+  color: var(--primary);
+}
+
+.product-main {
+  flex: 1;
+  min-width: 0;
+  padding: 16px;
+}
+
+.result-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.product-cell {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.product-thumb {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 17px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 8px;
+}
+
+.product-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.product-text b {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 19px;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-text small {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.price-text {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+@media (max-width: 960px) {
+  .product-workspace {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .category-aside {
+    width: 100%;
+    max-height: 240px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+}
+</style>
