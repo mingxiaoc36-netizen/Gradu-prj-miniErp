@@ -54,16 +54,26 @@
       <!-- 右侧商品表 -->
       <section class="product-main">
         <div class="search-bar">
-          <el-input
-            v-model="query.keyword"
-            placeholder="编码 / 名称 / 条码"
-            clearable
-            style="width: 240px"
-            @keyup.enter="loadData"
-          />
-          <el-button type="primary" @click="loadData">查询</el-button>
-          <el-button @click="resetQuery">重置</el-button>
-          <span class="result-count">共 {{ total }} 件电子产品</span>
+          <div class="filter-item">
+            <label>商品</label>
+            <el-input
+              v-model="query.keyword"
+              placeholder="编码 / 名称 / 条码"
+              clearable
+              @keyup.enter="loadData"
+            />
+          </div>
+          <div class="filter-actions">
+            <span class="result-count">共 {{ total }} 件电子产品</span>
+            <el-button type="primary" @click="loadData">
+              <el-icon><Search /></el-icon>
+              <span>查询</span>
+            </el-button>
+            <el-button @click="resetQuery">
+              <el-icon><RefreshLeft /></el-icon>
+              <span>重置</span>
+            </el-button>
+          </div>
         </div>
 
         <el-table :data="list" v-loading="loading">

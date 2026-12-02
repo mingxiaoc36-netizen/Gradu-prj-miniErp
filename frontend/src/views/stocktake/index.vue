@@ -9,14 +9,17 @@
     </div>
 
     <div class="card-panel">
-      <div class="search-bar">
-        <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px" @change="loadData">
-          <el-option label="草稿" value="DRAFT" />
-          <el-option label="盘点中" value="COUNTING" />
-          <el-option label="已完成" value="COMPLETED" />
-          <el-option label="已取消" value="CANCELLED" />
-        </el-select>
-        <el-button type="primary" @click="loadData">查询</el-button>
+      <div class="status-tabs">
+        <button
+          v-for="tab in statusTabs"
+          :key="tab.value || 'ALL'"
+          type="button"
+          class="status-tab"
+          :class="{ 'is-active': query.status === tab.value }"
+          @click="changeStatus(tab.value)"
+        >
+          {{ tab.label }}
+        </button>
       </div>
 
       <el-table :data="list" v-loading="loading">
@@ -137,6 +140,22 @@ const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
 const query = reactive<any>({ pageNum: 1, pageSize: 10, status: '' })
+
+// ===== 状态标签栏（与列表联动筛选） =====
+const statusTabs = [
+  { label: '全部', value: '' },
+  { label: '草稿', value: 'DRAFT' },
+  { label: '盘点中', value: 'COUNTING' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+
+/** 切换状态标签：重置到第一页并重新查询 */
+function changeStatus(status: string) {
+  query.status = status
+  query.pageNum = 1
+  loadData()
+}
 
 // ===== 新建盘点单弹窗 =====
 const createVisible = ref(false)

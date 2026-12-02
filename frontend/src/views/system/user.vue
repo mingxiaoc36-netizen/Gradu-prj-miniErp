@@ -10,8 +10,16 @@
 
     <div class="card-panel">
       <div class="search-bar">
-        <el-input v-model="query.keyword" placeholder="用户名 / 姓名" clearable style="width: 220px" @keyup.enter="loadData" />
-        <el-button type="primary" @click="loadData">查询</el-button>
+        <div class="filter-item">
+          <label>用户</label>
+          <el-input v-model="query.keyword" placeholder="用户名 / 姓名" clearable @keyup.enter="loadData" />
+        </div>
+        <div class="filter-actions">
+          <el-button type="primary" @click="loadData">
+            <el-icon><Search /></el-icon>
+            <span>查询</span>
+          </el-button>
+        </div>
       </div>
 
       <el-table :data="list" v-loading="loading">

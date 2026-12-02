@@ -10,15 +10,33 @@
 
     <div class="card-panel">
       <div class="search-bar">
-        <el-input v-model="query.keyword" placeholder="销售单号" clearable style="width: 200px" @keyup.enter="loadData" />
-        <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px" @change="loadData">
-          <el-option label="草稿" value="DRAFT" />
-          <el-option label="已确认" value="CONFIRMED" />
-          <el-option label="已完成" value="COMPLETED" />
-          <el-option label="已取消" value="CANCELLED" />
-        </el-select>
-        <el-button type="primary" @click="loadData">查询</el-button>
-        <el-button @click="query.keyword = ''; query.status = ''; loadData()">重置</el-button>
+        <div class="filter-item">
+          <label>销售单号</label>
+          <el-input v-model="query.keyword" placeholder="请输入销售单号" clearable @keyup.enter="loadData" />
+        </div>
+        <div class="filter-actions">
+          <el-button type="primary" @click="loadData">
+            <el-icon><Search /></el-icon>
+            <span>查询</span>
+          </el-button>
+          <el-button @click="resetQuery">
+            <el-icon><RefreshLeft /></el-icon>
+            <span>重置</span>
+          </el-button>
+        </div>
+      </div>
+
+      <div class="status-tabs">
+        <button
+          v-for="tab in statusTabs"
+          :key="tab.value || 'ALL'"
+          type="button"
+          class="status-tab"
+          :class="{ 'is-active': query.status === tab.value }"
+          @click="changeStatus(tab.value)"
+        >
+          {{ tab.label }}
+        </button>
       </div>
 
       <el-table :data="list" v-loading="loading">
@@ -162,6 +180,30 @@ const loading = ref(false)
 const list = ref<any[]>([])
 const total = ref(0)
 const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', status: '' })
+
+// ===== 状态标签栏（与列表联动筛选） =====
+const statusTabs = [
+  { label: '全部', value: '' },
+  { label: '草稿', value: 'DRAFT' },
+  { label: '已确认', value: 'CONFIRMED' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+]
+
+/** 切换状态标签：重置到第一页并重新查询 */
+function changeStatus(status: string) {
+  query.status = status
+  query.pageNum = 1
+  loadData()
+}
+
+/** 重置筛选条件：清空关键字与状态，回到第一页 */
+function resetQuery() {
+  query.keyword = ''
+  query.status = ''
+  query.pageNum = 1
+  loadData()
+}
 
 // ===== 下拉选项数据 =====
 const customers = ref<any[]>([]) // 客户列表，供表单选择

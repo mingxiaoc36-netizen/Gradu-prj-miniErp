@@ -12,9 +12,19 @@
         <!-- 实时库存 -->
         <el-tab-pane label="实时库存" name="stock">
           <div class="search-bar">
-            <el-input v-model="stockQuery.keyword" placeholder="商品编码 / 名称" clearable style="width: 220px" @keyup.enter="loadStock" />
-            <el-checkbox v-model="stockQuery.lowStock" @change="loadStock">仅看低库存</el-checkbox>
-            <el-button type="primary" @click="loadStock">查询</el-button>
+            <div class="filter-item">
+              <label>商品</label>
+              <el-input v-model="stockQuery.keyword" placeholder="商品编码 / 名称" clearable @keyup.enter="loadStock" />
+            </div>
+            <div class="filter-item filter-item--inline">
+              <el-checkbox v-model="stockQuery.lowStock" @change="loadStock">仅看低库存</el-checkbox>
+            </div>
+            <div class="filter-actions">
+              <el-button type="primary" @click="loadStock">
+                <el-icon><Search /></el-icon>
+                <span>查询</span>
+              </el-button>
+            </div>
           </div>
 
           <el-table :data="stockList" v-loading="stockLoading">
@@ -45,15 +55,26 @@
         <!-- 库存流水 -->
         <el-tab-pane label="库存流水" name="record">
           <div class="search-bar">
-            <el-select v-model="recordQuery.bizType" placeholder="全部类型" clearable style="width: 160px" @change="loadRecord">
-              <el-option label="采购入库" value="PURCHASE_IN" />
-              <el-option label="销售出库" value="SALES_OUT" />
-              <el-option label="盘点调整" value="STOCKTAKE_ADJUST" />
-            </el-select>
-            <el-select v-model="recordQuery.productId" placeholder="全部商品" clearable filterable style="width: 200px" @change="loadRecord">
-              <el-option v-for="p in products" :key="p.id" :label="p.productName" :value="p.id" />
-            </el-select>
-            <el-button type="primary" @click="loadRecord">查询</el-button>
+            <div class="filter-item">
+              <label>业务类型</label>
+              <el-select v-model="recordQuery.bizType" placeholder="全部类型" clearable @change="loadRecord">
+                <el-option label="采购入库" value="PURCHASE_IN" />
+                <el-option label="销售出库" value="SALES_OUT" />
+                <el-option label="盘点调整" value="STOCKTAKE_ADJUST" />
+              </el-select>
+            </div>
+            <div class="filter-item">
+              <label>商品</label>
+              <el-select v-model="recordQuery.productId" placeholder="全部商品" clearable filterable @change="loadRecord">
+                <el-option v-for="p in products" :key="p.id" :label="p.productName" :value="p.id" />
+              </el-select>
+            </div>
+            <div class="filter-actions">
+              <el-button type="primary" @click="loadRecord">
+                <el-icon><Search /></el-icon>
+                <span>查询</span>
+              </el-button>
+            </div>
           </div>
 
           <el-table :data="recordList" v-loading="recordLoading">

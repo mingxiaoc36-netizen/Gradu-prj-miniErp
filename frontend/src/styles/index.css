@@ -228,7 +228,7 @@ a {
   padding: 16px 20px;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .page-title {
@@ -254,24 +254,139 @@ a {
 
 .card-panel {
   min-width: 0;
-  padding: 16px;
+  padding: 18px 20px 16px;
   background: var(--card);
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .card-panel + .card-panel {
   margin-top: 0;
 }
 
+/* 搜索/筛选区（参考 ERP 列表：标签在上、控件在下、按钮靠右） */
 .search-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 12px;
-  align-items: center;
-  padding-bottom: 14px;
-  margin-bottom: 14px;
+  gap: 16px 14px;
+  align-items: flex-end;
+  padding-bottom: 18px;
+  margin-bottom: 0;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+/* 单个筛选项：标签 + 控件纵向排列，统一 240px 宽 */
+.filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 240px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.filter-item > .el-input,
+.filter-item > .el-select,
+.filter-item > .el-date-editor,
+.filter-item > .el-tree-select {
+  width: 100%;
+}
+
+.filter-item > label,
+.filter-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+/* 不带标签的筛选项（如复选框）与控件底部对齐 */
+.filter-item--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-end;
+  width: auto;
+  height: 38px;
+}
+
+/* 搜索/重置按钮组：靠右对齐 */
+.filter-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 38px;
+  margin-left: auto;
+}
+
+.filter-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+/* 筛选区控件统一 38px 高，和按钮同高 */
+.search-bar .el-input__wrapper,
+.search-bar .el-select__wrapper,
+.search-bar .el-date-editor {
+  min-height: 38px;
+}
+
+.search-bar .el-button {
+  height: 38px;
+}
+
+.search-bar .el-button .el-icon + span,
+.search-bar .el-button span + .el-icon {
+  margin-left: 6px;
+}
+
+/* 列表状态标签栏（参考 ERP 订单列表：全部/草稿/进行中…） */
+.status-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 14px 0 2px;
+  margin-bottom: 12px;
+}
+
+.search-bar + .status-tabs {
+  padding-top: 16px;
+}
+
+.card-panel > .status-tabs:first-child {
+  padding-top: 0;
+}
+
+.status-tab {
+  height: 32px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 32px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.status-tab:hover {
+  color: var(--primary);
+  background: var(--interactive-hover);
+}
+
+.status-tab.is-active,
+.status-tab.active {
+  color: #fff;
+  background: var(--primary);
+}
+
+.status-tab.is-active:hover,
+.status-tab.active:hover {
+  color: #fff;
+  background: var(--primary-hover);
 }
 
 .table-toolbar {
@@ -283,10 +398,45 @@ a {
   margin-bottom: 12px;
 }
 
+/* 搜索区与表格之间的间距 */
+.search-bar + .el-table,
+.search-bar + .el-tabs {
+  margin-top: 16px;
+}
+
+.search-bar + .status-tabs + .el-table {
+  margin-top: 0;
+}
+
+.status-tabs + .el-table {
+  margin-top: 0;
+}
+
+/* 分页区：左侧汇总 + 右侧分页（参考 ERP 列表底部） */
 .pagination-wrap {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+.pagination-wrap > .pagination-summary {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.pagination-wrap > .pagination-summary b {
+  margin: 0 2px;
+  font-weight: 600;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 仅有一个分页组件时保持右对齐 */
+.pagination-wrap > .el-pagination:only-child {
+  margin-left: auto;
 }
 
 .text-right {
@@ -329,93 +479,93 @@ a {
 }
 
 /* ============================================================
-   状态标签
+   状态标签（参考 ERP 列表：浅色底、深色字、无描边的小圆角标签）
    ============================================================ */
 .el-tag {
-  height: 22px;
-  padding: 0 8px;
+  height: 26px;
+  padding: 0 10px;
   font-size: 12px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 24px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 6px;
 }
 
 .el-tag--large {
-  height: 26px;
-  padding: 0 10px;
-  line-height: 24px;
+  height: 30px;
+  padding: 0 12px;
+  line-height: 28px;
 }
 
 .el-tag--small {
-  height: 22px;
-  padding: 0 8px;
-  line-height: 20px;
+  height: 24px;
+  padding: 0 9px;
+  line-height: 22px;
 }
 
 .el-tag--success {
   color: var(--success-strong);
   background: var(--success-soft);
-  border-color: var(--success-border);
+  border-color: transparent;
 }
 
 .el-tag--warning {
   color: var(--warning-strong);
   background: var(--warning-soft);
-  border-color: var(--warning-border);
+  border-color: transparent;
 }
 
 .el-tag--danger {
   color: var(--danger-strong);
   background: var(--danger-soft);
-  border-color: var(--danger-border);
+  border-color: transparent;
 }
 
 .el-tag--info {
   color: var(--info-strong);
   background: var(--info-soft);
-  border-color: var(--border-subtle);
+  border-color: transparent;
 }
 
 .el-tag--primary {
   color: var(--primary);
   background: var(--primary-soft);
-  border-color: var(--primary-soft-border);
+  border-color: transparent;
 }
 
 .el-tag.is-hit {
-  border-color: currentColor;
+  border-color: transparent;
 }
 
 /* 业务状态（采购 / 销售 / 盘点共用） */
 .status-draft {
   color: var(--info-strong) !important;
   background: var(--info-soft) !important;
-  border-color: var(--border-subtle) !important;
+  border-color: transparent !important;
 }
 
 .status-confirmed {
   color: var(--primary) !important;
   background: var(--primary-soft) !important;
-  border-color: var(--primary-soft-border) !important;
+  border-color: transparent !important;
 }
 
 .status-completed {
   color: var(--success-strong) !important;
   background: var(--success-soft) !important;
-  border-color: var(--success-border) !important;
+  border-color: transparent !important;
 }
 
 .status-cancelled {
   color: var(--danger-strong) !important;
   background: var(--danger-soft) !important;
-  border-color: var(--danger-border) !important;
+  border-color: transparent !important;
 }
 
 .status-counting {
   color: var(--warning-strong) !important;
   background: var(--warning-soft) !important;
-  border-color: var(--warning-border) !important;
+  border-color: transparent !important;
 }
 
 /* ============================================================
@@ -481,6 +631,38 @@ a {
   color: var(--primary);
   background: var(--interactive-hover);
   border-color: #a9c0ff;
+}
+
+/* 表格内文字链接按钮：常显主题蓝（参考 ERP 操作列），危险操作常显红色 */
+.el-table .el-button.is-link {
+  height: auto;
+  padding: 2px 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--primary);
+  background: transparent;
+  border: none;
+}
+
+.el-table .el-button.is-link:hover,
+.el-table .el-button.is-link:focus {
+  color: var(--primary-hover);
+  background: transparent;
+  text-decoration: underline;
+}
+
+.el-table .el-button.is-link.el-button--danger {
+  color: var(--danger);
+}
+
+.el-table .el-button.is-link.el-button--danger:hover,
+.el-table .el-button.is-link.el-button--danger:focus {
+  color: #c0362d;
+}
+
+/* 同一单元格内相邻链接按钮用分隔间距，视觉更接近参考图的「详情 出库 ···」 */
+.el-table .cell > .el-button.is-link + .el-button.is-link {
+  margin-left: 10px;
 }
 
 .el-button.is-link {
@@ -642,45 +824,118 @@ a {
 }
 
 /* ============================================================
-   表格
+   表格（统一列表视觉：参考 ERP 订单列表）
+   - 表头：46px、浅灰底、14px/500 深灰字
+   - 数据行：高约 54px、14px 正文、浅灰网格线
+   - 表格外框：1px 浅灰描边 + 8px 圆角，列间带极淡分隔线
    ============================================================ */
 .el-table {
-  --el-table-border-color: var(--border-subtle);
-  --el-table-border: 1px solid var(--border-subtle);
-  --el-table-text-color: var(--text-regular);
-  --el-table-header-text-color: var(--text-label);
-  --el-table-row-hover-bg-color: var(--interactive-hover);
+  --el-table-border-color: #eef0f4;
+  --el-table-border: 1px solid #eef0f4;
+  --el-table-text-color: #3f4a5a;
+  --el-table-header-text-color: #475467;
+  --el-table-row-hover-bg-color: #f7f9fc;
   --el-table-current-row-bg-color: var(--interactive-selected);
-  --el-table-header-bg-color: var(--surface-subtle);
+  --el-table-header-bg-color: #f8fafc;
   --el-table-fixed-box-shadow: 6px 0 8px -6px rgba(16, 24, 40, 0.08);
-  font-size: 13px;
-  border-radius: 6px;
+  font-size: 14px;
+  color: #3f4a5a;
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.el-table__inner-wrapper {
+  border-radius: 8px;
 }
 
 .el-table th.el-table__cell {
-  height: 40px;
+  height: 46px;
   padding: 0;
+  font-size: 14px;
   font-weight: 500;
-  color: var(--text-label);
-  background: var(--surface-subtle);
+  color: #475467;
+  background: #f8fafc;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+/* 表头排序图标更克制 */
+.el-table th.el-table__cell .caret-wrapper {
+  height: 22px;
+}
+
+.el-table th.el-table__cell .sort-caret.ascending {
+  border-bottom-color: #b6bcc7;
+}
+
+.el-table th.el-table__cell .sort-caret.descending {
+  border-top-color: #b6bcc7;
+}
+
+.el-table th.el-table__cell.ascending .sort-caret.ascending {
+  border-bottom-color: var(--primary);
+}
+
+.el-table th.el-table__cell.descending .sort-caret.descending {
+  border-top-color: var(--primary);
 }
 
 .el-table td.el-table__cell {
+  padding: 15px 0;
+  font-size: 14px;
+  border-bottom: 1px solid #eef0f4;
+}
+
+/* 弹窗内的明细表保持紧凑，避免小表格行高过大 */
+.el-table--small th.el-table__cell {
+  height: 40px;
+  font-size: 13px;
+}
+
+.el-table--small td.el-table__cell {
   padding: 10px 0;
+  font-size: 13px;
+}
+
+.el-table--small .cell {
+  padding: 0 12px;
+}
+
+/* 列间极淡分隔线（参考图为完整网格）
+   注意：Element Plus 自带 `.el-table:not(.el-table--border) .el-table__cell
+   { border-right: none }`，需要更高优先级才能让普通表格也显示竖线。 */
+.el-table:not(.el-table--border) th.el-table__cell:not(:last-child),
+.el-table:not(.el-table--border) td.el-table__cell:not(:last-child) {
+  border-right: 1px solid #eef0f4;
+}
+
+.el-table--border th.el-table__cell,
+.el-table--border td.el-table__cell {
+  border-right: 1px solid #eef0f4;
+}
+
+/* 每一行（含最后一行）都保留底部分割线，与参考列表一致 */
+.el-table__body tr:last-child > td.el-table__cell {
   border-bottom: 1px solid #eef0f4;
 }
 
 .el-table .cell {
-  padding: 0 12px;
+  padding: 0 16px;
   line-height: 22px;
+  word-break: break-word;
+}
+
+/* 斑马纹更淡（仅在显式开启 stripe 时生效） */
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: #fcfcfd;
 }
 
 .el-table--border {
-  border-color: var(--border-subtle);
+  border-color: #e4e7ec;
 }
 
 .el-table--border .el-table__cell {
-  border-right-color: var(--border-subtle);
+  border-right-color: #eef0f4;
 }
 
 .el-table__inner-wrapper::before {
@@ -688,7 +943,7 @@ a {
 }
 
 .el-table__empty-block {
-  min-height: 160px;
+  min-height: 200px;
 }
 
 .el-table__empty-text {
@@ -704,37 +959,77 @@ a {
   background: var(--interactive-selected);
 }
 
+/* 数字/金额列：等宽数字，右对齐时更整齐 */
+.el-table .cell .num,
+.el-table .cell.tabular,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 金额强调色（应收/欠款等需突出的数字） */
+.amount-strong {
+  font-weight: 600;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-danger {
+  font-weight: 600;
+  color: #e5484d;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 单据号等可点击编号 */
+.cell-link {
+  color: var(--primary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cell-link:hover {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+
 /* ============================================================
-   标签页
+   标签页（参考 ERP 列表：胶囊式标签，选中项为实心主色）
    ============================================================ */
 .el-tabs__header {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .el-tabs__nav-wrap::after {
-  height: 1px;
-  background: var(--border-subtle);
+  display: none;
 }
 
 .el-tabs__item {
-  height: 38px;
+  height: 32px;
+  padding: 0 14px;
+  margin-right: 4px;
   font-size: 14px;
   font-weight: 500;
   color: var(--text-secondary);
+  border-radius: 6px;
+  transition: color 0.15s, background-color 0.15s;
 }
 
 .el-tabs__item:hover {
-  color: var(--text-strong);
+  color: var(--primary);
+  background: var(--interactive-hover);
 }
 
 .el-tabs__item.is-active {
-  color: var(--primary);
+  color: #fff;
+  background: var(--primary);
+}
+
+.el-tabs__item.is-active:hover {
+  color: #fff;
+  background: var(--primary-hover);
 }
 
 .el-tabs__active-bar {
-  height: 2px;
-  background: var(--primary);
-  border-radius: 2px;
+  display: none;
 }
 
 /* ============================================================
@@ -743,16 +1038,18 @@ a {
 .el-pagination {
   --el-pagination-button-bg-color: var(--surface);
   --el-pagination-hover-color: var(--primary);
+  font-size: 13px;
   font-weight: 400;
 }
 
 .el-pagination .btn-prev,
 .el-pagination .btn-next,
 .el-pagination .el-pager li {
-  min-width: 30px;
-  height: 30px;
+  min-width: 32px;
+  height: 32px;
   margin: 0 2px;
-  line-height: 28px;
+  font-size: 13px;
+  line-height: 30px;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
@@ -764,9 +1061,9 @@ a {
 }
 
 .el-pagination .el-pager li.is-active {
-  color: #fff;
-  background: var(--primary);
-  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-border);
 }
 
 .el-pagination__total,
