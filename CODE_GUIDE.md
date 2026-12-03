@@ -94,6 +94,39 @@ purchase/
 
 **规律**：业务页面大多是同一个套路 —— `loadData()` 拉列表 → 表格展示 → 弹窗表单 → 调 `api/index.ts` 的函数 → 刷新列表。读懂 `purchase/index.vue` 一个，其他页面就都会了。
 
+### 3.1 列表页布局约定（整页不滚动，只有表格滚）
+
+所有列表页共用一套骨架：**页头 + 筛选区固定，只有表格体滚动，整个页面不出现滚动条**。
+
+```
+.page-container           height:100% + overflow:hidden —— 整页不滚
+├── .page-header          固定（标题 + 新增按钮）
+└── .card-panel           flex:1 + min-height:0 —— 吃满剩余高度
+    ├── .search-bar / .status-tabs   固定
+    ├── .el-table         flex:1       表头固定、表体内部滚动
+    └── .pagination-wrap             固定，贴在卡片底部
+```
+
+关键 CSS 全部集中在 `frontend/src/styles/index.css`，改这一处就全局生效：
+
+| 选择器 | 作用 |
+|---|---|
+| `.page-container` | `height:100%` + `overflow:hidden`，页面整体不产生滚动条 |
+| `.page-container > .page-header` | `flex:0 0 auto`，页头不参与压缩 |
+| `.page-container > .card-panel` | `flex:1` + `min-height:0`，面板占满剩余高度 |
+| `.page-container > .card-panel > .el-table` | `flex:1` + `height:auto`，**覆盖 Element Plus 默认的 `height:fit-content`**（不覆盖就拉不高） |
+
+表格能"表头固定 + 表体滚动"并不是写了 `sticky`，而是 Element Plus 自带 flex 结构：
+`.el-table__inner-wrapper`（纵向 flex）→ 表头 `flex-shrink:0` + 表体 `flex:1`（内部 `el-scrollbar`）。
+只要 `.el-table` 有一个确定高度，这套结构就自动生效。
+
+两处例外已单独处理：
+
+- **库存管理**：表格在 `el-tabs` 里，需要 `.el-tabs` → `.el-tabs__content` → `.el-tab-pane` 逐层 `flex:1 min-height:0`。
+- **统计看板**：内容较长，`.page-container.dashboard` 允许 `overflow-y:auto`，滚动只发生在看板自身区域。
+
+新增列表页时，沿用 `<div class="page-container">` → `.page-header` + `.card-panel` → `el-table` 这套结构，就自动获得上述行为。
+
 ---
 
 ## 四、跟着一条完整调用链走一遍（强烈建议）

@@ -211,12 +211,20 @@ a {
 /* ============================================================
    页面骨架（各业务页共用）
    ============================================================ */
+/* 页面容器：固定占满内容区高度，自身不滚动（页面整体不出现滚动条） */
 .page-container {
   display: flex;
   flex-direction: column;
   gap: var(--content-gap);
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
   padding: var(--content-gap);
+  overflow: hidden;
+}
+
+/* 页头（标题 + 操作按钮）固定不动，不参与列表滚动 */
+.page-container > .page-header {
+  flex: 0 0 auto;
 }
 
 .page-header {
@@ -262,6 +270,33 @@ a {
 
 .card-panel + .card-panel {
   margin-top: 0;
+}
+
+/* ============================================================
+   列表页两段式布局（固定区 + 独立滚动区）
+   结构：.page-container > .page-header + .card-panel
+        .card-panel   > 筛选区 / 表格 / 分页
+   规则：页头与筛选区、分页固定不动，只有表格体在自身容器内滚动，
+        整个页面（.page-container）不产生滚动条。
+   ============================================================ */
+
+/* 主面板占满页头以下的剩余高度，并作为纵向 flex 容器 */
+.page-container > .card-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 面板内的工具栏类区域固定高度，不随表格滚动 */
+.page-container > .card-panel > .search-bar,
+.page-container > .card-panel > .status-tabs,
+.page-container > .card-panel > .table-toolbar,
+.page-container > .card-panel > .pagination-wrap,
+.product-main > .search-bar,
+.product-main > .pagination-wrap {
+  flex: 0 0 auto;
 }
 
 /* 搜索/筛选区（参考 ERP 列表：标签在上、控件在下、按钮靠右） */
@@ -840,13 +875,54 @@ a {
   --el-table-fixed-box-shadow: 6px 0 8px -6px rgba(16, 24, 40, 0.08);
   font-size: 14px;
   color: #3f4a5a;
-  border: 1px solid #e4e7ec;
+  /* 外框用 box-shadow 描边而不是 border：
+     border 会占用 2px 宽度，导致 Element Plus 计算的表体宽度比可视区宽 2px，
+     出现多余的横向滚动条；描边不占布局，视觉一致且不产生溢出。 */
+  border: none;
+  box-shadow: 0 0 0 1px #e4e7ec;
   border-radius: 8px;
   overflow: hidden;
 }
 
 .el-table__inner-wrapper {
   border-radius: 8px;
+}
+
+/* ---------- 表格撑满父容器剩余高度（表头固定，表体内部滚动） ----------
+   Element Plus 的表格本身就是 flex 结构：
+   .el-table__inner-wrapper（纵向 flex）> 表头（不收缩）+ 表体（flex:1，内部滚动）
+   这里只需把 .el-table 变成可被 flex 拉伸的子项并覆盖默认的 height: fit-content，
+   表格高度就会由父容器决定，内容超出时只在表体出现滚动条。 */
+.page-container > .card-panel > .el-table,
+.product-main > .el-table,
+.el-tabs .el-tab-pane > .el-table {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+/* ---------- 标签页容器同样纵向撑满（库存管理页） ---------- */
+.page-container > .card-panel > .el-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-container > .card-panel > .el-tabs > .el-tabs__header {
+  flex: 0 0 auto;
+}
+
+.page-container > .card-panel > .el-tabs > .el-tabs__content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.page-container > .card-panel > .el-tabs .el-tab-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
 .el-table th.el-table__cell {
@@ -1302,6 +1378,16 @@ a {
 .el-table .cell .num,
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* 统计看板内容较多：允许在看板自身容器内滚动，页面外壳（标签栏/工具栏）仍然固定 */
+.page-container.dashboard {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.page-container.dashboard > * {
+  flex: 0 0 auto;
 }
 
 /* 响应式：窄屏时页面头部与搜索栏自动换行 */

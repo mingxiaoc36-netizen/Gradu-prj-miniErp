@@ -77,7 +77,7 @@
         </div>
 
         <el-table :data="list" v-loading="loading">
-          <el-table-column label="商品信息" min-width="280">
+          <el-table-column label="商品信息" min-width="200">
             <template #default="{ row }">
               <div class="product-cell">
                 <span class="product-thumb">
@@ -90,27 +90,27 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="categoryName" label="分类" width="110" />
-          <el-table-column prop="specification" label="规格" min-width="170" show-overflow-tooltip />
-          <el-table-column prop="unitName" label="单位" width="70" align="center" />
-          <el-table-column label="采购价" width="110" align="right">
+          <el-table-column prop="categoryName" label="分类" width="96" />
+          <el-table-column prop="specification" label="规格" min-width="120" show-overflow-tooltip />
+          <el-table-column prop="unitName" label="单位" width="60" align="center" />
+          <el-table-column label="采购价" width="104" align="right">
             <template #default="{ row }">
               <span class="tabular-nums">¥{{ money(row.purchasePrice) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="销售价" width="110" align="right">
+          <el-table-column label="销售价" width="104" align="right">
             <template #default="{ row }">
               <span class="price-text tabular-nums">¥{{ money(row.salePrice) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="80" align="center">
+          <el-table-column label="状态" width="88" align="center">
             <template #default="{ row }">
               <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">
                 {{ row.status === 1 ? '启用' : '停用' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="130" fixed="right">
+          <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
               <el-button link type="danger" @click="handleDelete(row)">停用</el-button>
@@ -337,11 +337,12 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-/* 工作区：左树右表 */
+/* 工作区：左树右表。高度由外层 .card-panel 的剩余空间决定，不再写死最小高度 */
 .product-workspace {
   display: flex;
   flex: 1;
-  min-height: 560px;
+  flex-direction: row;
+  min-height: 0;
   padding: 0;
   overflow: hidden;
 }
@@ -413,10 +414,19 @@ onMounted(async () => {
   color: var(--primary);
 }
 
+/* 右侧主体：纵向布局，搜索区固定、表格占满剩余高度并内部滚动 */
 .product-main {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   padding: 16px;
+}
+
+/* 商品表列多，单元格左右留白略收窄，给内容更多显示空间 */
+.product-main :deep(.el-table .cell) {
+  padding: 0 12px;
 }
 
 .result-count {

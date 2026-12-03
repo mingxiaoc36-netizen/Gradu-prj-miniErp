@@ -180,7 +180,8 @@ const quickActions = computed(() =>
   ].filter((item) => userStore.permissions.includes(item.perm)),
 )
 
-onMounted(async () => {
+// 加载看板统计：按当前用户权限决定请求哪些接口
+async function loadStats() {
   lowLoading.value = true
   try {
     // 不同角色权限不同：无权限的统计接口直接跳过，避免 403 提示干扰看板
@@ -200,6 +201,15 @@ onMounted(async () => {
   } finally {
     lowLoading.value = false
   }
+}
+
+onMounted(async () => {
+  // 直接刷新页面时，权限是由主布局异步拉取的，这里先等权限就绪再取数，
+  // 否则会把「权限还没加载」误判成「无权限」，导致看板统计全是 0
+  if (!userStore.permissions.length && userStore.token) {
+    await userStore.fetchInfo().catch(() => {})
+  }
+  await loadStats()
 })
 </script>
 

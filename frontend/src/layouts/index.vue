@@ -882,7 +882,8 @@ onBeforeUnmount(() => {
 .content {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  /* 内容区自身不滚动：整页固定，滚动交给各页面内部的列表容器 */
+  overflow: hidden;
 }
 
 /* ==================== 折叠态 ==================== */

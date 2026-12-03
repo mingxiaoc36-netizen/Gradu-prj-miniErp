@@ -30,7 +30,7 @@
           <el-table :data="stockList" v-loading="stockLoading">
             <el-table-column prop="productCode" label="编码" width="100" />
             <el-table-column prop="productName" label="商品名称" min-width="160" />
-            <el-table-column prop="categoryName" label="分类" width="100" />
+            <el-table-column prop="categoryName" label="分类" width="112" />
             <el-table-column prop="quantity" label="当前库存" width="100" align="right" />
             <el-table-column prop="minimumQuantity" label="最低库存" width="100" align="right" />
             <el-table-column prop="unitName" label="单位" width="70" align="center" />
@@ -78,8 +78,8 @@
           </div>
 
           <el-table :data="recordList" v-loading="recordLoading">
-            <el-table-column prop="occurredAt" label="时间" width="170" />
-            <el-table-column label="类型" width="100" align="center">
+            <el-table-column prop="occurredAt" label="时间" width="180" />
+            <el-table-column label="类型" width="110" align="center">
               <template #default="{ row }">
                 <el-tag size="small" :type="bizTypeTag(row.bizType)">{{ bizTypeText(row.bizType) }}</el-tag>
               </template>
@@ -95,7 +95,7 @@
               </template>
             </el-table-column>
             <el-table-column prop="afterQuantity" label="变动后" width="90" align="right" />
-            <el-table-column prop="operatorName" label="操作人" width="100" />
+            <el-table-column prop="operatorName" label="操作人" width="110" />
           </el-table>
 
           <div class="pagination-wrap">

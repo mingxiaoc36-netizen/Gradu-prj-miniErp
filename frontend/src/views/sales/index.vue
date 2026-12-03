@@ -42,8 +42,8 @@
       <el-table :data="list" v-loading="loading">
         <el-table-column prop="orderNo" label="销售单号" min-width="180" />
         <el-table-column prop="customerName" label="客户" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="orderDate" label="单据日期" width="110" />
-        <el-table-column prop="totalAmount" label="金额(¥)" width="110" align="right" />
+        <el-table-column prop="orderDate" label="单据日期" width="122" />
+        <el-table-column prop="totalAmount" label="金额(¥)" width="116" align="right" />
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag size="small" :class="statusClass(row.status)">{{ statusText(row.status) }}</el-tag>
