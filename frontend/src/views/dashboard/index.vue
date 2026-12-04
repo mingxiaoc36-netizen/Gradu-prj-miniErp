@@ -7,19 +7,22 @@
       <div class="welcome-main">
         <p class="welcome-eyebrow">{{ todayText }}</p>
         <h1>{{ greeting }}，{{ userStore.realName || userStore.username || '管理员' }}</h1>
-        <p class="welcome-sub">欢迎使用仓库管理系统，祝今天工作顺利。</p>
+        <p class="welcome-sub">
+          统计区间 {{ period.start || '—' }} 至 {{ period.end || '—' }}（不含），
+          数据时点 {{ asOf ? asOf.replace('T', ' ').slice(0, 19) : '—' }}
+        </p>
       </div>
-      <div v-if="canViewInventory" class="welcome-side">
+      <div class="welcome-side">
         <div class="welcome-kpi">
-          <span>库存健康度</span>
-          <b>{{ healthRate }}<small>%</small></b>
-          <em>{{ lowStockList.length }} 个商品待补货</em>
+          <span>销售金额（区间内）</span>
+          <b>{{ money(sales.amount) }}</b>
+          <em>{{ momText(sales) }}</em>
         </div>
-        <el-button class="welcome-btn" @click="router.push('/inventory')">查看实时库存</el-button>
+        <el-button class="welcome-btn" @click="router.push('/analytics/risk')">查看库存风险</el-button>
       </div>
     </section>
 
-    <!-- 四色统计卡 -->
+    <!-- 四色统计卡：全部来自统计服务，按 COMPLETED 与 completed_at 归集 -->
     <section class="stat-grid">
       <div v-for="card in cards" :key="card.label" class="stat-card" :class="card.tone">
         <div class="stat-icon">
@@ -33,36 +36,107 @@
       </div>
     </section>
 
-    <section class="dash-grid" :class="{ single: !canViewInventory }">
-      <!-- 低库存预警 -->
-      <div v-if="canViewInventory" class="card-panel">
-        <div class="panel-header">
-          <div>
-            <h3>低库存预警</h3>
-            <p>当前库存低于最低库存阈值的电子商品</p>
+    <el-alert
+      v-for="(w, i) in warnings"
+      :key="i"
+      :title="w"
+      type="info"
+      :closable="false"
+      show-icon
+      class="dash-alert"
+    />
+
+    <section class="dash-grid">
+      <div class="dash-main">
+        <!-- 日销售趋势：纯 CSS 柱状，不引入图表库 -->
+        <div class="card-panel">
+          <div class="panel-header">
+            <div>
+              <h3>销售金额趋势</h3>
+              <p>按完成时间归入自然日，无单据的日期补 0</p>
+            </div>
+            <span class="unit-hint">单位：元</span>
           </div>
-          <el-button link type="primary" @click="router.push('/inventory')">查看全部</el-button>
+          <div class="trend-chart" v-loading="loading">
+            <div v-for="p in daily" :key="p.date" class="trend-col" :title="`${p.date}　${money(p.salesAmount)} 元`">
+              <div class="trend-bar" :style="{ height: barHeight(p.salesAmount) }" />
+            </div>
+          </div>
+          <div class="trend-axis">
+            <span>{{ daily[0]?.date }}</span>
+            <span>{{ daily[daily.length - 1]?.date }}</span>
+          </div>
         </div>
 
-        <el-table :data="lowStockList" v-loading="lowLoading" empty-text="暂无低库存商品">
-          <el-table-column prop="productCode" label="商品编码" width="110" />
-          <el-table-column prop="productName" label="商品名称" min-width="200" show-overflow-tooltip />
-          <el-table-column prop="unitName" label="单位" width="70" align="center" />
-          <el-table-column prop="quantity" label="当前库存" width="100" align="right">
-            <template #default="{ row }">
-              <span class="danger-text tabular-nums">{{ row.quantity }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="minimumQuantity" label="最低库存" width="100" align="right" />
-          <el-table-column label="状态" width="90" align="center">
-            <template #default>
-              <el-tag type="danger" size="small">需补货</el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
+        <!-- 低库存与风险清单 -->
+        <div class="card-panel">
+          <div class="panel-header">
+            <div>
+              <h3>低库存与风险</h3>
+              <p>库存不高于安全线（Q ≤ S）的商品，按风险等级排序</p>
+            </div>
+            <el-button link type="primary" @click="router.push('/analytics/risk')">查看全部</el-button>
+          </div>
+          <el-table :data="lowStockList" v-loading="loading" empty-text="暂无低库存商品" max-height="320">
+            <el-table-column prop="productCode" label="商品编码" width="100" />
+            <el-table-column prop="productName" label="商品名称" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="quantity" label="当前库存" width="90" align="right">
+              <template #default="{ row }">
+                <span class="danger-text tabular-nums">{{ row.quantity }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="minimumQuantity" label="安全库存" width="90" align="right" />
+            <el-table-column label="30 天销量" width="95" align="right">
+              <template #default="{ row }">{{ row.unitSales }}</template>
+            </el-table-column>
+            <el-table-column label="风险等级" width="100" align="center">
+              <template #default="{ row }">
+                <el-tag :type="levelOf(row.riskLevel).type" size="small">{{ levelOf(row.riskLevel).text }}</el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
       </div>
 
       <div class="dash-side">
+        <!-- 销量排行 -->
+        <div class="card-panel">
+          <div class="panel-header">
+            <div>
+              <h3>商品销量排行</h3>
+              <p>按区间销量，数量按商品各自单位展示</p>
+            </div>
+          </div>
+          <div v-if="!topProducts.length" class="empty-line">区间内暂无销售</div>
+          <ol v-else class="rank-list">
+            <li v-for="(item, index) in topProducts" :key="item.id">
+              <span class="rank-no" :class="{ top: index < 3 }">{{ index + 1 }}</span>
+              <span class="rank-name">{{ item.name }}</span>
+              <span class="rank-num">{{ item.quantity }}<small>{{ item.unitName }}</small></span>
+            </li>
+          </ol>
+        </div>
+
+        <!-- 分类占比 -->
+        <div class="card-panel">
+          <div class="panel-header">
+            <div>
+              <h3>分类销售占比</h3>
+              <p>按一级分类销售额计算</p>
+            </div>
+          </div>
+          <div v-if="!categoryShare.length" class="empty-line">区间内暂无销售</div>
+          <div v-for="c in categoryShare" :key="c.name" class="share-row">
+            <div class="share-head">
+              <span>{{ c.name }}</span>
+              <b>{{ c.share }}%</b>
+            </div>
+            <div class="share-track">
+              <div class="share-fill" :style="{ width: Math.min(Number(c.share), 100) + '%' }" />
+            </div>
+          </div>
+        </div>
+
         <!-- 快捷入口 -->
         <div class="card-panel">
           <div class="panel-header">
@@ -90,26 +164,6 @@
             </button>
           </div>
         </div>
-
-        <!-- 系统说明 -->
-        <div class="card-panel">
-          <div class="panel-header">
-            <div>
-              <h3>系统说明</h3>
-              <p>仓库管理系统</p>
-            </div>
-          </div>
-          <p class="about-text">
-            系统面向电子产品的仓储经营场景，覆盖采购、销售、库存和盘点全流程。
-            默认采用单仓库、整单一次入出库；盘点期间整仓冻结，差异自动过账，保证库存数据可追溯。
-          </p>
-          <div class="about-tags">
-            <span>采购入库</span>
-            <span>销售出库</span>
-            <span>库存预警</span>
-            <span>盘点过账</span>
-          </div>
-        </div>
       </div>
     </section>
   </div>
@@ -117,27 +171,59 @@
 
 <script setup lang="ts">
 /*
- * 统计看板：帝杰安智慧工厂欢迎页风格。
- * 数据逻辑保持不变：并行读取库存商品数、低库存列表、采购单总数、销售单总数；
- * 展示层改为欢迎横幅 + 四色统计卡 + 低库存预警 + 快捷入口。
+ * 统计看板（方案 S2 + S3 的展示层）。
+ * 数据全部来自统计服务，不再用分页接口拼总数：
+ *   /analytics/overview        金额、单量、日序列、排行、分类占比
+ *   /analytics/inventory-risk  低库存清单与风险等级
+ * 页面上必须展示统计区间与数据时点，否则无法判断数字对应哪段时间。
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getInventoryPage, getLowStock, getPurchasePage, getSalesPage } from '@/api'
+import { getAnalyticsOverview, getInventoryRisk } from '@/api'
 import { useUserStore } from '@/store/user'
+import { formatMoney } from '@/utils/money'
 
 const router = useRouter()
 const userStore = useUserStore()
 
-const inventoryTotal = ref(0)
+const loading = ref(false)
+const asOf = ref('')
+const period = ref<{ start?: string; end?: string }>({})
+const ruleVersion = ref('')
+const warnings = ref<string[]>([])
+
+const sales = ref<any>({ amount: 0, orderCount: 0, avgOrderAmount: null, momRate: null, hasBaseline: false })
+const purchase = ref<any>({ amount: 0, orderCount: 0, avgOrderAmount: null, momRate: null, hasBaseline: false })
+const daily = ref<any[]>([])
+const topProducts = ref<any[]>([])
+const categoryShare = ref<any[]>([])
 const lowStockList = ref<any[]>([])
-const lowLoading = ref(false)
-const purchaseTotal = ref(0)
-const salesTotal = ref(0)
 
-const canViewInventory = computed(() => userStore.permissions.includes('inventory'))
+const canViewDashboard = computed(() => userStore.permissions.includes('dashboard'))
 
-// ===== 欢迎语与日期 =====
+const LEVELS: Record<string, { text: string; type: any }> = {
+  HIGH: { text: '高风险', type: 'danger' },
+  MEDIUM: { text: '中风险', type: 'warning' },
+  LOW: { text: '低风险', type: 'success' },
+  DATA_INSUFFICIENT: { text: '数据不足', type: 'info' },
+}
+
+function levelOf(level: string) {
+  return LEVELS[level] || { text: level || '—', type: 'info' }
+}
+
+function money(v: any) {
+  return formatMoney(Number(v || 0))
+}
+
+function momText(party: any) {
+  if (!party.hasBaseline || party.momRate === null || party.momRate === undefined) {
+    return '无对比基准'
+  }
+  const rate = Number(party.momRate)
+  return `环比 ${rate > 0 ? '+' : ''}${rate.toFixed(2)}%`
+}
+
 const greeting = computed(() => {
   const hour = new Date().getHours()
   if (hour < 6) return '凌晨好'
@@ -153,59 +239,86 @@ const todayText = computed(() => {
   return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${week}`
 })
 
-// 库存健康度：非低库存商品占比
-const healthRate = computed(() => {
-  if (!inventoryTotal.value) return 100
-  const healthy = Math.max(inventoryTotal.value - lowStockList.value.length, 0)
-  return Math.round((healthy / inventoryTotal.value) * 100)
-})
+const cards = computed(() => [
+  {
+    label: '销售金额',
+    value: money(sales.value.amount),
+    foot: momText(sales.value),
+    icon: 'Money',
+    tone: 'tone-blue',
+  },
+  {
+    label: '销售单量',
+    value: String(sales.value.orderCount ?? 0),
+    foot: sales.value.avgOrderAmount === null ? '区间内无已完成单据' : `单均 ${money(sales.value.avgOrderAmount)}`,
+    icon: 'Sell',
+    tone: 'tone-green',
+  },
+  {
+    label: '采购金额',
+    value: money(purchase.value.amount),
+    foot: momText(purchase.value),
+    icon: 'ShoppingCart',
+    tone: 'tone-violet',
+  },
+  {
+    label: '采购单量',
+    value: String(purchase.value.orderCount ?? 0),
+    foot: purchase.value.avgOrderAmount === null ? '区间内无已完成单据' : `单均 ${money(purchase.value.avgOrderAmount)}`,
+    icon: 'Tickets',
+    tone: 'tone-amber',
+  },
+])
 
-// ===== 统计卡片（按权限展示） =====
-const cards = computed(() =>
-  [
-    { label: '库存商品数', value: inventoryTotal.value, foot: '实时在库品类', icon: 'Box', tone: 'tone-blue', perm: 'inventory' },
-    { label: '低库存商品', value: lowStockList.value.length, foot: '建议尽快补货', icon: 'Warning', tone: 'tone-amber', perm: 'inventory' },
-    { label: '采购单总数', value: purchaseTotal.value, foot: '含草稿与在途', icon: 'ShoppingCart', tone: 'tone-green', perm: 'purchase' },
-    { label: '销售单总数', value: salesTotal.value, foot: '含草稿与待出库', icon: 'Sell', tone: 'tone-violet', perm: 'sales' },
-  ].filter((card) => userStore.permissions.includes(card.perm)),
-)
-
-// ===== 快捷入口（按权限过滤） =====
 const quickActions = computed(() =>
   [
     { path: '/purchase', title: '采购管理', desc: '新建采购单与整单入库', icon: 'ShoppingCart', tone: 'tone-blue', perm: 'purchase' },
     { path: '/sales', title: '销售管理', desc: '销售开单与整单出库', icon: 'Sell', tone: 'tone-green', perm: 'sales' },
     { path: '/inventory', title: '库存管理', desc: '实时库存与流水追溯', icon: 'Box', tone: 'tone-amber', perm: 'inventory' },
-    { path: '/stocktake', title: '盘点管理', desc: '整仓冻结盘点与过账', icon: 'List', tone: 'tone-violet', perm: 'stocktake' },
+    { path: '/analytics/risk', title: '风险分析', desc: '缺货预测与采购建议', icon: 'TrendCharts', tone: 'tone-violet', perm: 'dashboard' },
   ].filter((item) => userStore.permissions.includes(item.perm)),
 )
 
-// 加载看板统计：按当前用户权限决定请求哪些接口
+/** 柱高按区间最大值归一，最低留 2% 以便零值也能看见基线 */
+const maxDaily = computed(() =>
+  Math.max(...daily.value.map((p) => Number(p.salesAmount) || 0), 1),
+)
+
+function barHeight(amount: any) {
+  const ratio = (Number(amount) || 0) / maxDaily.value
+  return `${Math.max(ratio * 100, 2)}%`
+}
+
 async function loadStats() {
-  lowLoading.value = true
+  loading.value = true
   try {
-    // 不同角色权限不同：无权限的统计接口直接跳过，避免 403 提示干扰看板
-    const canInventory = userStore.permissions.includes('inventory')
-    const canPurchase = userStore.permissions.includes('purchase')
-    const canSales = userStore.permissions.includes('sales')
-    const [inv, low, po, so] = await Promise.allSettled([
-      canInventory ? getInventoryPage({ pageNum: 1, pageSize: 1 }) : Promise.resolve(null),
-      canInventory ? getLowStock() : Promise.resolve(null),
-      canPurchase ? getPurchasePage({ pageNum: 1, pageSize: 1 }) : Promise.resolve(null),
-      canSales ? getSalesPage({ pageNum: 1, pageSize: 1 }) : Promise.resolve(null),
+    const [overview, risk] = await Promise.allSettled([
+      getAnalyticsOverview({ limit: 5 }),
+      getInventoryRisk({ onlyLowStock: true, slowMovingDays: 60 }),
     ])
-    if (inv.status === 'fulfilled' && inv.value) inventoryTotal.value = inv.value.data.total
-    if (low.status === 'fulfilled' && low.value) lowStockList.value = low.value.data
-    if (po.status === 'fulfilled' && po.value) purchaseTotal.value = po.value.data.total
-    if (so.status === 'fulfilled' && so.value) salesTotal.value = so.value.data.total
+    if (overview.status === 'fulfilled') {
+      const body = overview.value.data
+      sales.value = body.data.sales
+      purchase.value = body.data.purchase
+      daily.value = body.data.daily || []
+      topProducts.value = body.data.topProductsByQuantity || []
+      categoryShare.value = body.data.categoryShare || []
+      asOf.value = body.asOf
+      period.value = body.period || {}
+      ruleVersion.value = body.ruleVersion
+      warnings.value = body.warnings || []
+    }
+    if (risk.status === 'fulfilled') {
+      lowStockList.value = risk.value.data.data.lowStock || []
+    }
   } finally {
-    lowLoading.value = false
+    loading.value = false
   }
 }
 
 onMounted(async () => {
-  // 直接刷新页面时，权限是由主布局异步拉取的，这里先等权限就绪再取数，
-  // 否则会把「权限还没加载」误判成「无权限」，导致看板统计全是 0
+  // 直接刷新页面时权限由主布局异步拉取，先等权限就绪再取数，
+  // 否则会把「权限还没加载」误判成「无权限」
   if (!userStore.permissions.length && userStore.token) {
     await userStore.fetchInfo().catch(() => {})
   }
@@ -226,7 +339,7 @@ onMounted(async () => {
   gap: 24px;
   align-items: center;
   justify-content: space-between;
-  padding: 28px 32px;
+  padding: 26px 30px;
   overflow: hidden;
   color: #fff;
   background: linear-gradient(120deg, #0b2fbd 0%, #1552ff 52%, #4a7bff 100%);
@@ -269,15 +382,14 @@ onMounted(async () => {
 
 .welcome-main h1 {
   margin: 0 0 8px;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 36px;
-  letter-spacing: 0.01em;
+  line-height: 34px;
 }
 
 .welcome-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   color: rgba(255, 255, 255, 0.74);
 }
 
@@ -292,12 +404,11 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 132px;
+  min-width: 150px;
   padding: 12px 16px;
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
-  backdrop-filter: blur(6px);
 }
 
 .welcome-kpi span {
@@ -306,15 +417,10 @@ onMounted(async () => {
 }
 
 .welcome-kpi b {
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 600;
-  line-height: 32px;
-}
-
-.welcome-kpi b small {
-  margin-left: 1px;
-  font-size: 13px;
-  font-weight: 500;
+  line-height: 30px;
+  font-variant-numeric: tabular-nums;
 }
 
 .welcome-kpi em {
@@ -407,9 +513,9 @@ onMounted(async () => {
 
 .stat-value {
   margin: 2px 0;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 32px;
+  line-height: 30px;
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
@@ -419,21 +525,23 @@ onMounted(async () => {
   color: var(--text-disabled);
 }
 
+.dash-alert {
+  margin: 0;
+}
+
 /* ==================== 主体两栏 ==================== */
 .dash-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 8px;
 }
 
+.dash-main,
 .dash-side {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.dash-grid.single {
-  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
 }
 
 .panel-header {
@@ -457,6 +565,146 @@ onMounted(async () => {
   margin: 2px 0 0;
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.unit-hint {
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+
+/* ==================== 趋势柱状 ==================== */
+.trend-chart {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 150px;
+  padding: 8px 4px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.trend-col {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  height: 100%;
+  min-width: 0;
+}
+
+.trend-bar {
+  width: 100%;
+  background: linear-gradient(180deg, #4a7bff, #1552ff);
+  border-radius: 2px 2px 0 0;
+  transition: opacity 0.15s;
+}
+
+.trend-col:hover .trend-bar {
+  opacity: 0.72;
+}
+
+.trend-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 6px;
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+
+/* ==================== 排行与占比 ==================== */
+.rank-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.rank-list li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.rank-list li:last-child {
+  border-bottom: none;
+}
+
+.rank-no {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--surface-soft);
+  border-radius: 4px;
+}
+
+.rank-no.top {
+  color: #fff;
+  background: #1552ff;
+}
+
+.rank-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank-num {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-num small {
+  margin-left: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.share-row {
+  margin-bottom: 10px;
+}
+
+.share-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.share-head b {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.share-track {
+  height: 6px;
+  overflow: hidden;
+  background: var(--surface-soft);
+  border-radius: 999px;
+}
+
+.share-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4a7bff, #1552ff);
+  border-radius: 999px;
+}
+
+.empty-line {
+  padding: 12px 0;
+  font-size: 12px;
+  color: var(--text-disabled);
+  text-align: center;
 }
 
 .danger-text {
@@ -531,33 +779,6 @@ onMounted(async () => {
 
 .quick-item:hover .quick-arrow {
   color: var(--primary);
-}
-
-/* ==================== 系统说明 ==================== */
-.about-text {
-  padding: 12px;
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-}
-
-.about-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.about-tags span {
-  padding: 2px 8px;
-  font-size: 11px;
-  color: var(--text-secondary);
-  background: var(--surface-soft);
-  border-radius: 999px;
 }
 
 /* ==================== 响应式 ==================== */

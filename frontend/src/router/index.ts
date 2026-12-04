@@ -76,6 +76,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '库存管理', icon: 'Box', perm: 'inventory' },
       },
       {
+        path: 'analytics/risk',
+        name: 'InventoryRisk',
+        component: () => import('@/views/analytics/risk.vue'),
+        meta: { title: '库存风险分析', icon: 'TrendCharts', perm: 'dashboard' },
+      },
+      {
         path: 'stocktake',
         name: 'Stocktake',
         component: () => import('@/views/stocktake/index.vue'),

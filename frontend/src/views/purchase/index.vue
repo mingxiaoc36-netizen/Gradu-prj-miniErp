@@ -178,6 +178,7 @@
  * 入库动作由后端"整单一次入库"：确认后明细不可再改，入库时批量增加库存台账并生成流水。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getPurchasePage, getPurchaseDetail, createPurchase, updatePurchase,
@@ -270,11 +271,22 @@ async function loadData() {
 }
 
 /** 打开新建弹窗：重置表单，单据日期默认今天，并预生成幂等号 */
-function openAdd() {
+function openAdd(prefill?: { productId?: number; quantity?: number }) {
   Object.assign(form, {
     id: null, supplierId: null, orderDate: new Date().toISOString().slice(0, 10),
     expectedArrivalDate: '', remark: '', items: [], clientRequestId: newClientRequestId(),
   })
+  // 从风险分析页带入的商品与建议量：只预填商品和数量，
+  // 供应商与到货日期属于商务判断，留给用户自己选
+  if (prefill?.productId) {
+    form.items.push({ productId: prefill.productId, quantity: prefill.quantity || 1, unitPrice: 0 })
+    const p = products.value.find((x: any) => x.id === prefill.productId)
+    if (p) {
+      const row = form.items[form.items.length - 1]
+      row.unitPrice = Number(p.purchasePrice ?? 0)
+    }
+    form.remark = '依据库存风险分析建议生成'
+  }
   dialogVisible.value = true
 }
 
@@ -370,11 +382,18 @@ async function openDetail(row: any) {
 }
 
 /** 页面挂载：加载列表，并并行拉取供应商与商品下拉数据 */
+const route = useRoute()
+
 onMounted(async () => {
   loadData()
   const [s, p] = await Promise.all([getSupplierList(), getProductList()])
   suppliers.value = s.data
   products.value = p.data
+  // 从风险分析页跳转而来：带出商品与建议量，直接打开新建弹窗
+  const pid = Number(route.query.productId)
+  if (route.query.from === 'analytics' && pid) {
+    openAdd({ productId: pid, quantity: Number(route.query.quantity) || undefined })
+  }
 })
 </script>
 

@@ -146,3 +146,11 @@ export const updateRole = (data: any) => request.put('/system/role', data)
 export const deleteRole = (id: number) => request.delete(`/system/role/${id}`)
 /** GET /system/permission/tree：获取权限树（供角色授权勾选） */
 export const getPermissionTree = () => request.get('/system/permission/tree')
+
+// ============ 统计分析 ============
+/** GET /analytics/overview：经营统计总览（金额、单量、日序列、排行、分类占比） */
+export const getAnalyticsOverview = (params?: any) => request.get('/analytics/overview', { params })
+/** GET /analytics/inventory-risk：库存风险诊断（水位、动销、提前期、逐日投影、风险等级） */
+export const getInventoryRisk = (params?: any) => request.get('/analytics/inventory-risk', { params })
+/** GET /analytics/purchase-suggestion：采购建议（目标库存、建议量、催交提示），只读 */
+export const getPurchaseSuggestion = (params?: any) => request.get('/analytics/purchase-suggestion', { params })

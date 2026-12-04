@@ -238,6 +238,7 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
       { path: '/sales', title: '销售管理', icon: 'Sell', perm: 'sales' },
       { path: '/inventory', title: '库存管理', icon: 'Box', perm: 'inventory' },
       { path: '/stocktake', title: '盘点管理', icon: 'List', perm: 'stocktake' },
+      { path: '/analytics/risk', title: '风险分析', icon: 'TrendCharts', perm: 'dashboard' },
     ],
   },
   {

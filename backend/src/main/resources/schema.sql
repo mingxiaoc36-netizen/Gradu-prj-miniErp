@@ -1,7 +1,8 @@
 -- ============================================================
 -- 基于 Spring Boot 的小型仓库进销存管理系统 - 建表脚本
 -- 目标数据库：H2（MySQL 兼容模式）/ MySQL 8.0
--- 共 18 张核心业务表（含毕设方案 6.7 节修订字段）
+-- 共 19 张表（18 张业务表 + 统计配置表 sys_config）
+-- 其中含毕设方案 6.7 节修订字段；ai_operation_log 属 AI 助手阶段，届时为第 20 张
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -313,6 +314,20 @@ CREATE TABLE stocktake_order_item (
     difference_quantity DECIMAL(14,3),
     created_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_stocktake_item_product UNIQUE (stocktake_order_id, product_id)
+);
+
+-- ------------------------------------------------------------
+-- 19. 系统配置（统计口径的可靠数据起点、规则版本等键值配置）
+-- ------------------------------------------------------------
+CREATE TABLE sys_config (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    config_key   VARCHAR(100) NOT NULL,
+    config_value VARCHAR(500) NOT NULL,
+    value_type   VARCHAR(20)  NOT NULL DEFAULT 'STRING',
+    remark       VARCHAR(255),
+    created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_sys_config_key UNIQUE (config_key)
 );
 
 -- ------------------------------------------------------------

@@ -1,8 +1,9 @@
 import json
+import os
 import urllib.request
 import urllib.error
 
-BASE = "http://localhost:8090/api"
+BASE = os.environ.get("API_BASE", "http://localhost:8090/api")
 results = []
 
 
