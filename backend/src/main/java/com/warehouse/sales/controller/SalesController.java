@@ -1,6 +1,8 @@
 package com.warehouse.sales.controller;
 
 import com.warehouse.auth.SecurityUtils;
+import com.warehouse.common.CompletionReceipt;
+import com.warehouse.common.CreateOrderResult;
 import com.warehouse.common.OperationRequest;
 import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
@@ -19,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
 /**
  * 销售管理：销售单从创建、确认到出库的状态流转与查询。
  * URL 前缀 /api/sales；查看/新建/编辑需 sales（销售管理）权限，
@@ -38,14 +38,17 @@ public class SalesController {
      * 新建销售单，初始状态为 DRAFT（草稿）。
      * 需要 sales（销售管理）权限。
      *
-     * @param request 销售单请求体，含客户与销售明细行
-     * @return 新建销售单的 ID
+     * <p>幂等：请求体携带稳定的 clientRequestId。同一创建者用同一标识重试时，
+     * 返回原单据的 id/编号/当前状态/版本，不会重复建单；
+     * 其他创建者使用同一标识时返回 403，不暴露原单内容（方案 §5.2）。</p>
+     *
+     * @param request 销售单请求体，含客户、销售明细行与 clientRequestId
+     * @return 新建（或幂等命中的原单据）的标识与当前状态
      */
     @PostMapping
     @PreAuthorize("hasAuthority('sales')")
-    public Result<Map<String, Long>> create(@Valid @RequestBody SalesSaveRequest request) {
-        Long id = salesService.create(request, SecurityUtils.getUserId());
-        return Result.ok(Map.of("id", id));
+    public Result<CreateOrderResult> create(@Valid @RequestBody SalesSaveRequest request) {
+        return Result.ok(salesService.create(request, SecurityUtils.getUserId()));
     }
 
     /**
@@ -80,14 +83,17 @@ public class SalesController {
      * 整单出库：CONFIRMED → COMPLETED，出库同时扣减库存并写入库存流水。
      * 需要 sales:complete（销售出库/完成）权限。
      *
+     * <p>返回完成回执（单据状态、操作人、完成时间、逐明细变动量与对应流水 ID）。
+     * 重复完成时返回按原流水重建的同一份回执，不会重复扣减。</p>
+     *
      * @param id      销售单ID
      * @param request 携带 version（乐观锁版本号），防止重复出库
+     * @return 完成回执
      */
     @PostMapping("/{id}/complete")
     @PreAuthorize("hasAuthority('sales:complete')")
-    public Result<Void> complete(@PathVariable Long id, @RequestBody OperationRequest request) {
-        salesService.complete(id, request.getVersion(), SecurityUtils.getUserId());
-        return Result.ok();
+    public Result<CompletionReceipt> complete(@PathVariable Long id, @RequestBody OperationRequest request) {
+        return Result.ok(salesService.complete(id, request.getVersion(), SecurityUtils.getUserId()));
     }
 
     /**

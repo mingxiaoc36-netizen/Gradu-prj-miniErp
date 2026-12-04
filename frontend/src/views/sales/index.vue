@@ -130,6 +130,9 @@
       </template>
     </el-dialog>
 
+    <!-- 完成回执 -->
+    <CompletionReceiptDialog v-model="receiptVisible" :receipt="receipt" />
+
     <el-drawer v-model="detailVisible" title="销售单详情" size="600px">
       <template v-if="detail">
         <el-descriptions :column="2" border>
@@ -174,6 +177,8 @@ import {
   confirmSales, completeSales, cancelSales,
 } from '@/api'
 import { getCustomerList, getProductList } from '@/api'
+import { lineAmount as calcLineAmount, totalAmount as calcTotalAmount, formatMoney } from '@/utils/money'
+import CompletionReceiptDialog from '@/components/CompletionReceiptDialog.vue'
 
 // ===== 列表数据 =====
 const loading = ref(false)
@@ -213,19 +218,26 @@ const products = ref<any[]>([]) // 商品列表，供明细选择并带出销售
 const dialogVisible = ref(false)
 const detailVisible = ref(false)
 const detail = ref<any>(null) // 详情抽屉中的销售单数据
+const receipt = ref<any>(null) // 完成回执
+const receiptVisible = ref(false)
 const form = reactive<any>({ id: null, customerId: null, orderDate: '', remark: '', items: [] })
 
 // ===== 金额计算 =====
-// 合计金额：遍历明细累加 数量×单价，保留两位小数
-const totalAmount = computed(() => {
-  return form.items.reduce((sum: number, it: any) => {
-    return sum + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)
-  }, 0).toFixed(2)
-})
+// 口径与后端一致：先逐行 HALF_UP 保留两位，再加总（方案 §5.1）。
+// 不能写成"先累加未舍入乘积再 toFixed"，否则合计会与明细列相加差 1 分钱。
+const totalAmount = computed(() => formatMoney(calcTotalAmount(form.items)))
 
-/** 计算单行明细金额（数量 × 单价，保留两位小数） */
+/** 计算单行明细金额（数量 × 单价，HALF_UP 保留两位） */
 function lineAmount(row: any) {
-  return ((Number(row.quantity) || 0) * (Number(row.unitPrice) || 0)).toFixed(2)
+  return formatMoney(calcLineAmount(row.quantity, row.unitPrice))
+}
+
+/**
+ * 生成一次编辑会话专用的幂等号：同一会话内重复提交（网络重试、连点保存）都复用同一个值，
+ * 后端据此返回原单据而不是新建；保存成功后关闭弹窗即作废。
+ */
+function newClientRequestId() {
+  return window.crypto?.randomUUID?.() ?? `cr-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 /** 状态码 → 中文文案映射 */
@@ -250,9 +262,12 @@ async function loadData() {
   }
 }
 
-/** 打开新建弹窗：重置表单，单据日期默认今天 */
+/** 打开新建弹窗：重置表单，单据日期默认今天，并预生成幂等号 */
 function openAdd() {
-  Object.assign(form, { id: null, customerId: null, orderDate: new Date().toISOString().slice(0, 10), remark: '', items: [] })
+  Object.assign(form, {
+    id: null, customerId: null, orderDate: new Date().toISOString().slice(0, 10),
+    remark: '', items: [], clientRequestId: newClientRequestId(),
+  })
   dialogVisible.value = true
 }
 
@@ -292,6 +307,8 @@ async function handleSave() {
     orderDate: form.orderDate,
     remark: form.remark,
     version: form.version,
+    // 幂等号：后端据此识别"同一次创建的重试"，避免网络重试或连点产生两张草稿
+    clientRequestId: form.id ? undefined : form.clientRequestId,
     items: form.items,
   }
   try {
@@ -313,11 +330,14 @@ async function doConfirm(row: any) {
   } catch (e) {}
 }
 
-/** 整单出库（CONFIRMED → COMPLETED）：后端扣减库存台账并生成出库流水，出库后单据不可再变更 */
+/** 整单出库（CONFIRMED → COMPLETED）：后端扣减库存台账并生成出库流水，返回完成回执 */
 async function doComplete(row: any) {
   await ElMessageBox.confirm(`确认将销售单「${row.orderNo}」整单出库吗？`, '出库', { type: 'warning' })
   try {
-    await completeSales(row.id, { version: row.version })
+    const res = await completeSales(row.id, { version: row.version })
+    // 回执里逐条明细都带库存流水 ID，可直接证明"一次出库只产生一次流水"
+    receipt.value = res.data
+    receiptVisible.value = true
     ElMessage.success('出库成功')
     loadData()
   } catch (e) {}

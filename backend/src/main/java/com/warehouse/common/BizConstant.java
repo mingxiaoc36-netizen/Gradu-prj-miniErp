@@ -26,4 +26,14 @@ public final class BizConstant {
     public static final String PURCHASE_IN = "PURCHASE_IN";
     public static final String SALES_OUT = "SALES_OUT";
     public static final String STOCKTAKE_ADJUST = "STOCKTAKE_ADJUST";
+
+    /**
+     * 库存不足的统一提示语。
+     * 库存服务抛出该文案后，销售服务需要据此替换为"带商品名"的友好提示，
+     * 因此两边必须引用同一常量，避免靠字符串字面量比对。
+     */
+    public static final String MSG_INSUFFICIENT_STOCK = "库存不足";
+
+    /** 版本冲突的业务码（方案 §5.2：版本过期返回冲突并要求刷新后重试） */
+    public static final int CODE_VERSION_CONFLICT = 409;
 }

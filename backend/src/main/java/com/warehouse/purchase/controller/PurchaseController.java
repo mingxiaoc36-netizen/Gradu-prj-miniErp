@@ -1,6 +1,8 @@
 package com.warehouse.purchase.controller;
 
 import com.warehouse.auth.SecurityUtils;
+import com.warehouse.common.CompletionReceipt;
+import com.warehouse.common.CreateOrderResult;
 import com.warehouse.common.OperationRequest;
 import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
@@ -19,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
 /**
  * 采购管理：采购单从创建、确认到入库的状态流转与查询。
  * URL 前缀 /api/purchase；查看/新建/编辑需 purchase（采购管理）权限，
@@ -38,14 +38,17 @@ public class PurchaseController {
      * 新建采购单，初始状态为 DRAFT（草稿）。
      * 需要 purchase（采购管理）权限。
      *
-     * @param request 采购单请求体，含供应商与采购明细行
-     * @return 新建采购单的 ID
+     * <p>幂等：请求体携带稳定的 clientRequestId。同一创建者用同一标识重试时，
+     * 返回原单据的 id/编号/当前状态/版本，不会重复建单；
+     * 其他创建者使用同一标识时返回 403，不暴露原单内容（方案 §5.2）。</p>
+     *
+     * @param request 采购单请求体，含供应商、采购明细行与 clientRequestId
+     * @return 新建（或幂等命中的原单据）的标识与当前状态
      */
     @PostMapping
     @PreAuthorize("hasAuthority('purchase')")
-    public Result<Map<String, Long>> create(@Valid @RequestBody PurchaseSaveRequest request) {
-        Long id = purchaseService.create(request, SecurityUtils.getUserId());
-        return Result.ok(Map.of("id", id));
+    public Result<CreateOrderResult> create(@Valid @RequestBody PurchaseSaveRequest request) {
+        return Result.ok(purchaseService.create(request, SecurityUtils.getUserId()));
     }
 
     /**
@@ -80,14 +83,17 @@ public class PurchaseController {
      * 整单入库：CONFIRMED → COMPLETED，入库同时增加库存并写入库存流水。
      * 需要 purchase:complete（采购入库/完成）权限。
      *
+     * <p>返回完成回执（单据状态、操作人、完成时间、逐明细变动量与对应流水 ID，方案 §5.2）。
+     * 重复完成时返回按原流水重建的同一份回执，不会重复入库。</p>
+     *
      * @param id      采购单ID
      * @param request 携带 version（乐观锁版本号），防止重复入库
+     * @return 完成回执
      */
     @PostMapping("/{id}/complete")
     @PreAuthorize("hasAuthority('purchase:complete')")
-    public Result<Void> complete(@PathVariable Long id, @RequestBody OperationRequest request) {
-        purchaseService.complete(id, request.getVersion(), SecurityUtils.getUserId());
-        return Result.ok();
+    public Result<CompletionReceipt> complete(@PathVariable Long id, @RequestBody OperationRequest request) {
+        return Result.ok(purchaseService.complete(id, request.getVersion(), SecurityUtils.getUserId()));
     }
 
     /**

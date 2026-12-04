@@ -82,6 +82,9 @@
     </el-dialog>
 
     <!-- 详情 -->
+    <!-- 完成回执 -->
+    <CompletionReceiptDialog v-model="receiptVisible" :receipt="receipt" />
+
     <el-drawer v-model="detailVisible" title="盘点单详情" size="680px">
       <template v-if="detail">
         <el-descriptions :column="2" border>
@@ -134,6 +137,7 @@ import {
   getStocktakePage, getStocktakeDetail, createStocktake,
   startStocktake, inputStocktake, completeStocktake, cancelStocktake,
 } from '@/api'
+import CompletionReceiptDialog from '@/components/CompletionReceiptDialog.vue'
 
 // ===== 列表数据 =====
 const loading = ref(false)
@@ -160,11 +164,17 @@ function changeStatus(status: string) {
 // ===== 新建盘点单弹窗 =====
 const createVisible = ref(false)
 const createRemark = ref('')
+const createClientRequestId = ref('') // 一次创建会话专用的幂等号
 
 // ===== 录入实盘弹窗 =====
 const inputVisible = ref(false)
 const inputItems = ref<any[]>([]) // 实盘录入行：含账面数量与用户填写的 actualQuantity
 const currentId = ref<number | null>(null) // 当前正在录入的盘点单 id
+const inputVersion = ref<number | null>(null) // 盘点单当前版本，保存实盘时必须回传
+
+// ===== 完成回执 =====
+const receipt = ref<any>(null)
+const receiptVisible = ref(false)
 
 // ===== 详情抽屉 =====
 const detailVisible = ref(false)
@@ -192,16 +202,22 @@ async function loadData() {
   }
 }
 
-/** 打开新建盘点单弹窗：清空备注 */
+/** 生成一次创建会话专用的幂等号，避免连点"创建"生成多张空盘点单 */
+function newClientRequestId() {
+  return window.crypto?.randomUUID?.() ?? `cr-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+/** 打开新建盘点单弹窗：清空备注并预生成幂等号 */
 function openCreate() {
   createRemark.value = ''
+  createClientRequestId.value = newClientRequestId()
   createVisible.value = true
 }
 
 /** 创建盘点单：初始状态为草稿，此时仓库尚未冻结 */
 async function handleCreate() {
   try {
-    await createStocktake({ remark: createRemark.value })
+    await createStocktake({ remark: createRemark.value, clientRequestId: createClientRequestId.value })
     ElMessage.success('盘点单已创建')
     createVisible.value = false
     loadData()
@@ -226,6 +242,8 @@ async function doStart(row: any) {
 async function openInput(row: any) {
   currentId.value = row.id
   const res = await getStocktakeDetail(row.id)
+  // 版本号必须取自最新详情：列表行上的 version 可能已被别人的录入推进过
+  inputVersion.value = res.data.version
   inputItems.value = res.data.items.map((it: any) => ({
     ...it,
     actualQuantity: it.actualQuantity === null ? undefined : Number(it.actualQuantity),
@@ -243,18 +261,31 @@ async function handleInput() {
     return
   }
   try {
-    await inputStocktake(currentId.value!, { items })
+    // 携带 version：两人基于同一页面录入时，后提交者会收到冲突而不是静默覆盖
+    await inputStocktake(currentId.value!, { version: inputVersion.value, items })
     ElMessage.success('实盘已保存')
+    // 保存成功后版本已自增，重新拉一次详情，保证紧接着点"完成"用的是最新版本
+    await refreshInputVersion()
     inputVisible.value = false
     loadData()
   } catch (e) {}
 }
 
-/** 完成盘点（COUNTING → COMPLETED）：按 实盘-账面 差异过账调整库存、生成流水并解冻仓库 */
+/** 保存实盘后刷新本地版本号，供后续"完成"使用 */
+async function refreshInputVersion() {
+  if (!currentId.value) return
+  const res = await getStocktakeDetail(currentId.value)
+  inputVersion.value = res.data.version
+}
+
+/** 完成盘点（COUNTING → COMPLETED）：按 实盘-账面 差异过账调整库存、生成流水并解冻仓库，返回完成回执 */
 async function doComplete(row: any) {
   await ElMessageBox.confirm('完成盘点将按差异调整库存并解除冻结，确定完成吗？', '完成盘点', { type: 'warning' })
   try {
-    await completeStocktake(row.id, { version: row.version })
+    const res = await completeStocktake(row.id, { version: row.version })
+    // 回执中无差异明细的流水 ID 为空，可据此说明"无差异不产生零流水"
+    receipt.value = res.data
+    receiptVisible.value = true
     ElMessage.success('盘点完成，差异已过账')
     loadData()
   } catch (e) {}
