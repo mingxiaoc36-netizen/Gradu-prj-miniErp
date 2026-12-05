@@ -154,3 +154,13 @@ export const getAnalyticsOverview = (params?: any) => request.get('/analytics/ov
 export const getInventoryRisk = (params?: any) => request.get('/analytics/inventory-risk', { params })
 /** GET /analytics/purchase-suggestion：采购建议（目标库存、建议量、催交提示），只读 */
 export const getPurchaseSuggestion = (params?: any) => request.get('/analytics/purchase-suggestion', { params })
+
+// ============ AI 助手 ============
+/** POST /ai/chat：自然语言对话（查数、风险解释、采购建议），单独 60s 超时 */
+export const sendAiChat = (data: any) => request.post('/ai/chat', data, { timeout: 60000 })
+/** GET /ai/config：读取大模型配置（密钥脱敏） */
+export const getAiConfig = () => request.get('/ai/config')
+/** PUT /ai/config：保存大模型配置（密钥留空表示不修改） */
+export const updateAiConfig = (data: any) => request.put('/ai/config', data)
+/** POST /ai/config/test：用未保存候选值测试大模型连通性 */
+export const testAiConfig = (data: any) => request.post('/ai/config/test', data, { timeout: 60000 })

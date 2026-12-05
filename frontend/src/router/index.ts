@@ -28,6 +28,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '统计看板', icon: 'Odometer', perm: 'dashboard' },
       },
       {
+        path: 'ai',
+        name: 'AiAssistant',
+        component: () => import('@/views/ai/index.vue'),
+        meta: { title: 'AI 助手', icon: 'ChatDotRound', perm: 'ai:assistant' },
+      },
+      {
         path: 'masterdata/category',
         name: 'Category',
         component: () => import('@/views/masterdata/category.vue'),
@@ -98,6 +104,12 @@ const routes: RouteRecordRaw[] = [
         name: 'SystemRole',
         component: () => import('@/views/system/role.vue'),
         meta: { title: '角色管理', icon: 'Avatar', perm: 'system:role' },
+      },
+      {
+        path: 'system/ai-config',
+        name: 'SystemAiConfig',
+        component: () => import('@/views/system/ai-config.vue'),
+        meta: { title: '大模型配置', icon: 'Cpu', perm: 'ai:config' },
       },
     ],
   },

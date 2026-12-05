@@ -1390,6 +1390,25 @@ a {
   flex: 0 0 auto;
 }
 
+/* 大模型配置页为表单式页面（非列表两段式），内容纵向较长：
+   同样允许页面自身滚动，卡片按内容自然高度排列，不被 flex 拉伸裁切 */
+.page-container.ai-config {
+  gap: 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.page-container.ai-config > * {
+  flex: 0 0 auto;
+}
+
+.page-container.ai-config > .card-panel {
+  display: block;
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+}
+
 /* 响应式：窄屏时页面头部与搜索栏自动换行 */
 @media (max-width: 768px) {
   .page-header {

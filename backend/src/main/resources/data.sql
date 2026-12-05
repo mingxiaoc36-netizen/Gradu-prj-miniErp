@@ -61,6 +61,14 @@ INSERT INTO sys_permission (id, parent_id, permission_code, permission_name, per
 (61, 60,   'system:user',           '用户管理',     'MENU', '/system/user', 1, 1),
 (62, 60,   'system:role',           '角色管理',     'MENU', '/system/role', 2, 1);
 
+-- AI 助手（阶段五）：入口权限码 ai:assistant，只授 ADMIN（全量）与 MANAGER
+INSERT INTO sys_permission (id, parent_id, permission_code, permission_name, permission_type, route_path, sort_no, status) VALUES
+(63, NULL, 'ai:assistant', 'AI 助手', 'MENU', '/ai', 8, 1);
+
+-- AI 大模型配置（系统设置 → 大模型配置）：仅 ADMIN 可管理模型连接参数
+INSERT INTO sys_permission (id, parent_id, permission_code, permission_name, permission_type, route_path, sort_no, status) VALUES
+(64, 60, 'ai:config', '大模型配置', 'MENU', '/system/ai-config', 3, 1);
+
 -- ------------------------------------------------------------
 -- 角色-权限关联
 -- ------------------------------------------------------------
@@ -80,9 +88,9 @@ INSERT INTO sys_role_permission (role_id, permission_id) VALUES
 INSERT INTO sys_role_permission (role_id, permission_id) VALUES
 (4, 11), (4, 12), (4, 15), (4, 40), (4, 50), (4, 51), (4, 52), (4, 53);
 
--- 经营管理者：看板 + 库存 + 采购 + 销售（只读查看）
+-- 经营管理者：看板 + 库存 + 采购 + 销售（只读查看）+ AI 助手
 INSERT INTO sys_role_permission (role_id, permission_id) VALUES
-(5, 1), (5, 40), (5, 20), (5, 30);
+(5, 1), (5, 40), (5, 20), (5, 30), (5, 63);
 
 -- ------------------------------------------------------------
 -- 默认仓库

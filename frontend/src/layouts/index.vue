@@ -29,6 +29,10 @@
               <el-icon><Odometer /></el-icon>
               <span>统计看板</span>
             </el-menu-item>
+            <el-menu-item v-if="userStore.permissions.includes('ai:assistant')" index="/ai">
+              <el-icon><ChatDotRound /></el-icon>
+              <span>AI 助手</span>
+            </el-menu-item>
           </el-menu-item-group>
 
           <el-menu-item-group v-for="group in visibleGroups" :key="group.title" :title="group.title">
@@ -246,6 +250,7 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
     items: [
       { path: '/system/user', title: '用户管理', icon: 'UserFilled', perm: 'system:user' },
       { path: '/system/role', title: '角色管理', icon: 'Avatar', perm: 'system:role' },
+      { path: '/system/ai-config', title: '大模型配置', icon: 'Cpu', perm: 'ai:config' },
     ],
   },
 ]

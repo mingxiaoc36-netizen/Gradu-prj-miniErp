@@ -389,9 +389,9 @@ onMounted(async () => {
   const [s, p] = await Promise.all([getSupplierList(), getProductList()])
   suppliers.value = s.data
   products.value = p.data
-  // 从风险分析页跳转而来：带出商品与建议量，直接打开新建弹窗
+  // 从风险分析页或 AI 助手跳转而来：带出商品与建议量，直接打开新建弹窗
   const pid = Number(route.query.productId)
-  if (route.query.from === 'analytics' && pid) {
+  if ((route.query.from === 'analytics' || route.query.from === 'ai') && pid) {
     openAdd({ productId: pid, quantity: Number(route.query.quantity) || undefined })
   }
 })

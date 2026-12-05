@@ -1,7 +1,7 @@
 -- ============================================================
 -- 基于 Spring Boot 的小型仓库进销存管理系统 - 建表脚本
 -- 目标数据库：H2（MySQL 兼容模式）/ MySQL 8.0
--- 共 19 张表（18 张业务表 + 统计配置表 sys_config）
+-- 共 20 张表（18 张业务表 + 统计配置表 sys_config + AI 审计表 ai_operation_log）
 -- 其中含毕设方案 6.7 节修订字段；ai_operation_log 属 AI 助手阶段，届时为第 20 张
 -- ============================================================
 
@@ -331,6 +331,29 @@ CREATE TABLE sys_config (
 );
 
 -- ------------------------------------------------------------
+-- 20. AI 助手工具调用审计（每次模型工具调用一行，可追溯）
+-- ------------------------------------------------------------
+CREATE TABLE ai_operation_log (
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    request_id    VARCHAR(64)  NOT NULL,
+    tool_call_id  VARCHAR(64)  NOT NULL,
+    user_id       BIGINT,
+    warehouse_id  BIGINT,
+    model_name    VARCHAR(64),
+    prompt_version VARCHAR(32),
+    tool_name     VARCHAR(64),
+    request_params_summary VARCHAR(500),
+    response_summary       VARCHAR(1000),
+    data_as_of    DATETIME,
+    rule_version  VARCHAR(32),
+    execution_status VARCHAR(20),
+    error_code    VARCHAR(64),
+    duration_ms   BIGINT,
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_ai_log_toolcall UNIQUE (request_id, tool_call_id)
+);
+
+-- ------------------------------------------------------------
 -- 索引
 -- ------------------------------------------------------------
 CREATE INDEX idx_product_category ON product (category_id);
@@ -343,3 +366,4 @@ CREATE INDEX idx_stocktake_date_status ON stocktake_order (stocktake_date, statu
 CREATE INDEX idx_inventory_product ON inventory (product_id);
 CREATE INDEX idx_record_query ON inventory_record (warehouse_id, product_id, occurred_at);
 CREATE INDEX idx_record_order ON inventory_record (biz_type, biz_order_id);
+CREATE INDEX idx_ai_log_request ON ai_operation_log (request_id);

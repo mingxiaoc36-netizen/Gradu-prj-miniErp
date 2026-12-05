@@ -45,6 +45,18 @@ jwt:
   # 令牌有效期（毫秒），默认 24 小时
   expiration: 86400000
 
+# AI 助手（阶段五）：DeepSeek OpenAI 兼容接口
+ai:
+  enabled: true
+  base-url: https://api.deepseek.com
+  # API key 通过环境变量注入，不进版本库；未配置时 AI 功能自动降级关闭
+  api-key: ${DEEPSEEK_API_KEY:}
+  model: deepseek-chat
+  prompt-version: v1
+  timeout: 30000
+  total-timeout: 60000
+  max-rounds: 3
+
 logging:
   level:
     com.warehouse: info
