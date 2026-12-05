@@ -31,28 +31,6 @@
       </div>
     </div>
 
-    <!-- 口径说明条：统计窗口、快照时点、规则版本，缺一不可 -->
-    <div class="meta-bar">
-      <span class="meta-item">
-        <b>分析时点</b>{{ asOf ? asOf.replace('T', ' ').slice(0, 19) : '—' }}
-      </span>
-      <span class="meta-item">
-        <b>销量窗口</b>{{ period.start || '—' }} 至 {{ period.end || '—' }}（不含）
-      </span>
-      <span class="meta-item">
-        <b>可靠数据起点</b>{{ reliableStart || '—' }}
-      </span>
-      <span class="meta-item"><b>规则版本</b>{{ ruleVersion || '—' }}</span>
-      <el-tooltip placement="bottom">
-        <template #content>
-          日均销量 = 30 天出库量 ÷ 30（含零销量日）；<br />
-          提前期取自近 90 天同商品采购单的确认到入库耗时均值；<br />
-          补货周期固定 7 天，覆盖期 = 提前期 + 7。
-        </template>
-        <span class="meta-help">口径说明</span>
-      </el-tooltip>
-    </div>
-
     <el-alert
       v-for="(w, i) in warnings"
       :key="i"
@@ -63,12 +41,17 @@
       class="warn-alert"
     />
 
-    <!-- 汇总卡 -->
+    <!-- 汇总卡：与统计看板同一套卡片规格（图标方块 + 标签/数值/脚注） -->
     <section class="risk-summary">
       <div v-for="card in summaryCards" :key="card.label" class="risk-card" :class="card.tone">
-        <span class="risk-label">{{ card.label }}</span>
-        <b class="risk-value">{{ card.value }}</b>
-        <span class="risk-desc">{{ card.desc }}</span>
+        <div class="risk-icon">
+          <el-icon><component :is="card.icon" /></el-icon>
+        </div>
+        <div class="risk-body">
+          <span class="risk-label">{{ card.label }}</span>
+          <b class="risk-value">{{ card.value }}</b>
+          <span class="risk-desc">{{ card.desc }}</span>
+        </div>
       </div>
     </section>
 
@@ -286,11 +269,11 @@ function urgencyOf(v: string) {
 }
 
 const summaryCards = computed(() => [
-  { label: '高风险', value: summary.value.high, desc: '补货到货前会断货', tone: 'tone-danger' },
-  { label: '中风险', value: summary.value.medium, desc: '提前期内跌破安全线', tone: 'tone-warn' },
-  { label: '低风险', value: summary.value.low, desc: '覆盖期内库存充足', tone: 'tone-ok' },
-  { label: '数据不足', value: summary.value.insufficient, desc: '观测不足 30 天', tone: 'tone-muted' },
-  { label: '滞销商品', value: summary.value.slowMoving, desc: `超过 ${slowMovingDays.value} 天未出库`, tone: 'tone-warn' },
+  { label: '高风险', value: summary.value.high, desc: '补货到货前会断货', icon: 'WarningFilled', tone: 'tone-danger' },
+  { label: '中风险', value: summary.value.medium, desc: '提前期内跌破安全线', icon: 'Clock', tone: 'tone-warn' },
+  { label: '低风险', value: summary.value.low, desc: '覆盖期内库存充足', icon: 'CircleCheckFilled', tone: 'tone-ok' },
+  { label: '数据不足', value: summary.value.insufficient, desc: '观测不足 30 天', icon: 'QuestionFilled', tone: 'tone-muted' },
+  { label: '滞销商品', value: summary.value.slowMoving, desc: `超过 ${slowMovingDays.value} 天未出库`, icon: 'Box', tone: 'tone-slow' },
 ])
 
 async function load() {
@@ -370,51 +353,48 @@ onMounted(async () => {
   color: var(--text-secondary);
 }
 
-.meta-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  align-items: center;
-  padding: 10px 14px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-}
-
-.meta-item b {
-  margin-right: 6px;
-  font-weight: 500;
-  color: var(--text-strong);
-}
-
-.meta-help {
-  margin-left: auto;
-  color: var(--primary);
-  cursor: help;
-}
-
+/* 区块间距统一交给 .page-container 的 gap，这里不再叠加 margin */
 .warn-alert {
-  margin-bottom: 8px;
+  margin: 0;
 }
 
 .risk-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 8px;
 }
 
 .risk-card {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 14px 16px;
+  gap: 14px;
+  align-items: center;
+  padding: 18px;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.risk-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 12px -6px rgba(16, 24, 40, 0.12);
+}
+
+.risk-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  font-size: 21px;
+  border-radius: 10px;
+}
+
+.risk-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .risk-label {
@@ -423,6 +403,7 @@ onMounted(async () => {
 }
 
 .risk-value {
+  margin: 2px 0;
   font-size: 24px;
   font-weight: 600;
   line-height: 30px;
@@ -431,24 +412,44 @@ onMounted(async () => {
 }
 
 .risk-desc {
+  overflow: hidden;
   font-size: 11px;
   color: var(--text-disabled);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tone-danger {
-  border-left: 3px solid var(--danger);
+/* 五档色调：图标取深色，底色取同色系浅底，与统计看板一致 */
+.tone-danger .risk-icon {
+  color: #b42318;
+  background: #fef3f2;
 }
 
-.tone-warn {
-  border-left: 3px solid #d97706;
+.tone-warn .risk-icon {
+  color: #b54708;
+  background: #fffaeb;
 }
 
-.tone-ok {
-  border-left: 3px solid #067647;
+.tone-ok .risk-icon {
+  color: #067647;
+  background: #ecfdf3;
 }
 
-.tone-muted {
-  border-left: 3px solid var(--border-strong);
+.tone-muted .risk-icon {
+  color: #475467;
+  background: #f2f4f7;
+}
+
+.tone-slow .risk-icon {
+  color: #7c3aed;
+  background: #f5f3ff;
+}
+
+/* 窄屏下五列挤不开时自动折行 */
+@media (max-width: 1360px) {
+  .risk-summary {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
 }
 
 .product-cell {

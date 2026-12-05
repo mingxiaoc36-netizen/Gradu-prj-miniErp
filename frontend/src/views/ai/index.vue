@@ -1,127 +1,209 @@
 <template>
   <div class="ai-page">
-    <div class="page-header">
-      <div>
-        <h2>AI 助手</h2>
-        <p class="page-sub">
-          自然语言查询库存、销量与风险，生成采购建议；所有数字均来自系统真实数据
-        </p>
-      </div>
-      <div class="header-actions">
-        <span class="model-tag">模型 deepseek-chat</span>
-      </div>
-    </div>
-
-    <!-- 口径条：数据时点与规则版本，体现可追溯 -->
-    <div class="meta-bar">
-      <span class="meta-item">
-        <b>数据时点</b>{{ asOf ? asOf.replace('T', ' ').slice(0, 19) : '—' }}
+    <!-- 页头：单行标题 + 口径 chip，不再用卡片包裹，避免与面包屑重复 -->
+    <header class="ai-head">
+      <span class="head-badge">
+        <el-icon><MagicStick /></el-icon>
       </span>
-      <span class="meta-item"><b>规则版本</b>{{ ruleVersion || '—' }}</span>
-      <span class="meta-hint">AI 只读查询，不会自动下单或改库存；建议需经采购流程人工确认</span>
-    </div>
-
-    <!-- 聊天区 -->
-    <div ref="chatBox" class="chat-box">
-      <div v-if="!messages.length" class="chat-empty">
-        <p class="empty-title">有什么可以帮你的？</p>
-        <p class="empty-sub">试着问我：</p>
-        <div class="quick-list">
-          <button v-for="q in quickQuestions" :key="q" class="quick-btn" @click="ask(q)">{{ q }}</button>
-        </div>
+      <div class="head-main">
+        <h2>AI 助手</h2>
+        <p>自然语言问库存、销量、风险与补货</p>
       </div>
+      <div class="head-actions">
+        <span v-if="asOf" class="meta-chip">
+          <el-icon><Clock /></el-icon>{{ asOfText }}
+        </span>
+        <span v-if="ruleVersion" class="meta-chip">
+          <el-icon><Tickets /></el-icon>规则 {{ ruleVersion }}
+        </span>
+        <el-button v-if="messages.length || loading" class="new-chat" size="small" :disabled="loading" @click="resetChat">
+          <el-icon><Plus /></el-icon>新建对话
+        </el-button>
+      </div>
+    </header>
 
-      <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
-        <div class="bubble">
-          <div class="msg-content">{{ m.content }}</div>
+    <!-- 对话主体 -->
+    <section class="ai-body">
+      <div ref="chatBox" class="chat" :class="{ 'chat-blank': !messages.length && !loading }">
+        <!-- 空状态：四个场景入口，替代原来的一排胶囊 -->
+        <div v-if="!messages.length && !loading" class="blank">
+          <span class="blank-badge">
+            <el-icon><MagicStick /></el-icon>
+          </span>
+          <h3>今天想了解仓库的哪一面？</h3>
+          <p class="blank-sub">一句话提问，答案只引用系统实时数据，并标注数据时点与规则版本</p>
+          <div class="scene-grid">
+            <button v-for="s in scenes" :key="s.title" type="button" class="scene-card" @click="ask(s.q)">
+              <span class="scene-icon">
+                <el-icon><component :is="s.icon" /></el-icon>
+              </span>
+              <span class="scene-text">
+                <b>{{ s.title }}</b>
+                <em>{{ s.q }}</em>
+              </span>
+              <el-icon class="scene-arrow"><ArrowRight /></el-icon>
+            </button>
+          </div>
+        </div>
 
-          <!-- 工具调用痕迹（可折叠） -->
-          <el-collapse v-if="m.toolCalls && m.toolCalls.length" class="tool-traces">
-            <el-collapse-item :title="'工具调用 · ' + m.toolCalls.length + ' 次'">
-              <div v-for="(t, j) in m.toolCalls" :key="j" class="trace-item">
-                <div class="trace-head">
-                  <span class="trace-name">{{ toolLabel(t.toolName) }}</span>
-                  <span class="trace-status" :class="t.status">{{ statusLabel(t.status) }}</span>
-                  <span class="trace-dur">{{ t.durationMs }} ms</span>
-                </div>
-                <div v-if="t.argumentsSummary" class="trace-line">入参：{{ t.argumentsSummary }}</div>
-                <div v-if="t.resultSummary" class="trace-line">结果：{{ t.resultSummary }}</div>
+        <div v-else class="chat-inner">
+          <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
+            <!-- 用户：右对齐浅色气泡 -->
+            <div v-if="m.role === 'user'" class="user-bubble">{{ m.content }}</div>
+
+            <!-- 助手：不套气泡，直接排文字，结构卡片自带边界 -->
+            <div v-else class="answer">
+              <div class="answer-head">
+                <span class="bot-avatar">
+                  <el-icon><MagicStick /></el-icon>
+                </span>
+                <b>AI 助手</b>
+                <span class="answer-time">{{ m.time }}</span>
               </div>
-            </el-collapse-item>
-          </el-collapse>
 
-          <!-- 采购建议卡片（可一键填单） -->
-          <div v-if="m.suggestions && m.suggestions.length" class="suggestion-list">
-            <div v-for="(s, k) in m.suggestions" :key="k" class="suggestion-card">
-              <div class="sug-main">
-                <div class="sug-name">{{ s.productName }}</div>
-                <div class="sug-meta">
-                  当前 {{ s.quantity }} {{ s.unit }} · 建议补
-                  {{ s.suggestionQuantity === null || s.suggestionQuantity === undefined ? '—' : s.suggestionQuantity }}
-                  {{ s.unit }}
+              <!-- 取数过程：放在回答之前，可展开看工具明细 -->
+              <div v-if="m.toolCalls && m.toolCalls.length" class="trace">
+                <button type="button" class="trace-bar" @click="toggleTrace(m)">
+                  <el-icon class="trace-ok"><CircleCheckFilled /></el-icon>
+                  <span>已调用 {{ m.toolCalls.length }} 个只读数据源{{ totalSeconds(m) ? ' · ' + totalSeconds(m) : '' }}</span>
+                  <span class="trace-toggle">
+                    {{ m.traceOpen ? '收起' : '展开' }}
+                    <el-icon><ArrowUp v-if="m.traceOpen" /><ArrowDown v-else /></el-icon>
+                  </span>
+                </button>
+                <div v-if="m.traceOpen" class="trace-body">
+                  <div v-for="(t, j) in m.toolCalls" :key="j" class="trace-row">
+                    <div class="trace-line">
+                      <span class="trace-name">{{ toolLabel(t.toolName) }}</span>
+                      <span class="trace-status" :class="t.status">{{ statusLabel(t.status) }}</span>
+                      <span class="trace-dur">{{ t.durationMs }} ms</span>
+                    </div>
+                    <div v-if="t.argumentsSummary" class="trace-detail">入参 {{ t.argumentsSummary }}</div>
+                    <div v-if="t.resultSummary" class="trace-detail">结果 {{ t.resultSummary }}</div>
+                  </div>
                 </div>
-                <span class="sug-urgency" :class="s.urgency">{{ urgencyLabel(s.urgency) }}</span>
               </div>
-              <el-button
-                v-if="s.suggestionQuantity !== null && s.suggestionQuantity !== undefined"
-                size="small"
-                type="primary"
-                @click="fillPurchase(s)"
-              >
-                填采购单
-              </el-button>
+
+              <div class="answer-text md" v-html="renderMd(m.content)"></div>
+
+              <!-- 采购建议：结构化表格卡，行内直接填单 -->
+              <div v-if="m.suggestions && m.suggestions.length" class="sug-card">
+                <div class="sug-head">
+                  <b>采购建议 · {{ m.suggestions.length }} 项</b>
+                  <span class="sug-rule">{{ m.ruleVersion ? '规则 ' + m.ruleVersion : '需人工确认' }}</span>
+                  <span class="sug-hint">数量由库存与销量规则测算</span>
+                </div>
+                <div v-for="(s, k) in m.suggestions" :key="k" class="sug-row">
+                  <span class="sug-name">{{ s.productName }}</span>
+                  <span class="sug-qty">
+                    <em>{{ s.quantity }} {{ s.unit }}</em>
+                    <i>→</i>
+                    <b>{{ hasQty(s) ? s.suggestionQuantity : 0 }} {{ s.unit }}</b>
+                  </span>
+                  <span class="sug-tag" :class="s.urgency">{{ urgencyLabel(s.urgency) }}</span>
+                  <el-button
+                    v-if="canFill(s)"
+                    class="sug-act"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="fillPurchase(s)"
+                  >
+                    填单
+                  </el-button>
+                  <span v-else class="sug-act sug-act-none">无需补</span>
+                </div>
+              </div>
+
+              <div class="answer-foot">
+                <button type="button" class="ghost-act" @click="copyAnswer(m.content)">
+                  <el-icon><DocumentCopy /></el-icon>复制
+                </button>
+                <button type="button" class="ghost-act" @click="regenerate(i)">
+                  <el-icon><Refresh /></el-icon>重新生成
+                </button>
+                <span class="answer-meta">数据时点 {{ m.asOf || '—' }} · 只读</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="loading" class="msg assistant">
+            <div class="answer">
+              <div class="answer-head">
+                <span class="bot-avatar">
+                  <el-icon><MagicStick /></el-icon>
+                </span>
+                <b>AI 助手</b>
+              </div>
+              <div class="typing"><i /><i /><i /><span>正在取数分析</span></div>
             </div>
           </div>
         </div>
       </div>
 
-      <div v-if="loading" class="msg assistant">
-        <div class="bubble typing"><span>正在分析</span><i>.</i><i>.</i><i>.</i></div>
+      <!-- 输入区：悬浮对话卡，聚焦时蓝色描边 + 光晕 -->
+      <div class="composer">
+        <div class="composer-inner" :class="{ 'is-focus': focused }">
+          <el-input
+            v-model="input"
+            type="textarea"
+            :autosize="{ minRows: 1, maxRows: 5 }"
+            resize="none"
+            placeholder="描述你想了解的问题，例如：华东仓哪些商品下周可能缺货？"
+            @keydown.enter.exact.prevent="send"
+            @focus="focused = true"
+            @blur="focused = false"
+          />
+          <div class="composer-foot">
+            <span class="ro-chip">
+              <el-icon><Lock /></el-icon>只读
+            </span>
+            <span class="enter-hint">Enter 发送 · Shift+Enter 换行</span>
+            <button
+              type="button"
+              class="send-btn"
+              :class="{ ready: input.trim() && !loading }"
+              :disabled="!input.trim() || loading"
+              @click="send"
+            >
+              <el-icon v-if="!loading"><Top /></el-icon>
+              <i v-else class="spin" />
+            </button>
+          </div>
+        </div>
+        <p class="composer-tip">AI 生成内容可能存在偏差，关键数字请以系统数据为准</p>
       </div>
-    </div>
-
-    <!-- 输入区 -->
-    <div class="input-bar">
-      <el-input
-        v-model="input"
-        type="textarea"
-        :rows="2"
-        placeholder="例如：哪些商品存在缺货风险？（Enter 发送，Shift+Enter 换行）"
-        resize="none"
-        @keydown.enter.exact.prevent="send"
-      />
-      <div class="input-actions">
-        <button v-for="q in quickQuestions" :key="q" class="mini-quick" @click="ask(q)">{{ q }}</button>
-        <el-button type="primary" :loading="loading" :disabled="!input.trim()" @click="send">发送</el-button>
-      </div>
-    </div>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
  * AI 助手对话页（阶段五）。
- * 只读对话：模型在服务端受控调用只读工具取数，前端展示回答、工具调用痕迹与采购建议卡片，
- * "填采购单"跳转普通采购页、由用户自行保存确认，AI 不直接写任何业务数据。
+ * 只读对话：模型在服务端受控调用只读工具取数，前端展示回答、取数过程与采购建议卡片，
+ * "填单"跳转普通采购页、由用户自行保存确认，AI 不直接写任何业务数据。
  */
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { marked } from 'marked'
 import { sendAiChat } from '@/api'
 
 const router = useRouter()
 const input = ref('')
 const loading = ref(false)
+const focused = ref(false)
 const messages = ref<any[]>([])
 const asOf = ref('')
 const ruleVersion = ref('')
 const chatBox = ref<HTMLElement>()
 
-const quickQuestions = [
-  '哪些商品存在缺货风险？',
-  '本月销量前十是哪些？',
-  '有哪些商品滞销？',
-  '帮我看看该补什么货？',
+/** 空状态四个场景入口：标题 + 可直接发送的示例问句 */
+const scenes = [
+  { title: '库存健康诊断', q: '哪些商品存在缺货风险？', icon: 'Warning' },
+  { title: '销售排行', q: '本月销量前十是哪些？', icon: 'TrendCharts' },
+  { title: '滞销预警', q: '有哪些商品滞销？', icon: 'Clock' },
+  { title: '智能补货建议', q: '帮我看看该补什么货？', icon: 'ShoppingCart' },
 ]
 
 const TOOL_LABELS: Record<string, string> = {
@@ -146,6 +228,9 @@ const URGENCY_LABELS: Record<string, string> = {
   NONE: '无需动作',
 }
 
+/** 口径时间只保留「月-日 时:分」，年份对仓内查询没有信息量 */
+const asOfText = computed(() => (asOf.value ? asOf.value.replace('T', ' ').slice(5, 16) : '—'))
+
 function toolLabel(name: string) {
   return TOOL_LABELS[name] || name
 }
@@ -155,10 +240,43 @@ function statusLabel(status: string) {
 function urgencyLabel(urgency: string) {
   return URGENCY_LABELS[urgency] || urgency
 }
+function hasQty(s: any) {
+  return s.suggestionQuantity !== null && s.suggestionQuantity !== undefined
+}
+/** 建议量为 0 表示库存充足，不提供填单入口 */
+function canFill(s: any) {
+  return hasQty(s) && Number(s.suggestionQuantity) > 0
+}
+/** 工具耗时合计，用于「已调用 N 个数据源 · 420ms」摘要；无耗时不展示 */
+function totalSeconds(m: any) {
+  const ms = (m.toolCalls || []).reduce((sum: number, t: any) => sum + (t.durationMs || 0), 0)
+  if (!ms) return ''
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
+}
+function toggleTrace(m: any) {
+  m.traceOpen = !m.traceOpen
+}
+
+/**
+ * 模型回答是 Markdown（含标题、加粗、表格），直接文本输出会露出 # 和 |---|，
+ * 这里渲染成 HTML 并去掉脚本标签，保持与系统一致的表格与标题样式。
+ */
+function renderMd(text: string) {
+  const html = marked.parse(text || '', { gfm: true, breaks: true }) as string
+  return html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '')
+}
 
 async function ask(question: string) {
   input.value = question
   await send()
+}
+
+/** 清空当前会话，口径信息一并复位 */
+function resetChat() {
+  messages.value = []
+  asOf.value = ''
+  ruleVersion.value = ''
+  input.value = ''
 }
 
 async function send() {
@@ -180,16 +298,38 @@ async function send() {
       role: 'assistant',
       content: body.answer,
       toolCalls,
+      traceOpen: false,
       suggestions: collectSuggestions(toolCalls),
+      time: new Date().toTimeString().slice(0, 5),
+      asOf: body.asOf ? body.asOf.replace('T', ' ').slice(5, 16) : '',
+      ruleVersion: body.ruleVersion || '',
     })
     asOf.value = body.asOf || ''
     ruleVersion.value = body.ruleVersion || ''
   } catch {
-    // 错误提示已由 request 拦截器统一弹出，这里只需把用户输入留在输入框便于重发
-    messages.value.push({ role: 'assistant', content: '请求失败，请稍后重试。' })
+    // 错误提示已由 request 拦截器统一弹出，这里只留一条占位回答，便于重发
+    messages.value.push({ role: 'assistant', content: '请求失败，请稍后重试。', time: new Date().toTimeString().slice(0, 5) })
   } finally {
     loading.value = false
     scrollToBottom()
+  }
+}
+
+/** 重新生成：丢掉该轮问答后重发同一句提问 */
+function regenerate(index: number) {
+  if (loading.value) return
+  const prevUser = [...messages.value.slice(0, index)].reverse().find((m) => m.role === 'user')
+  if (!prevUser) return
+  messages.value = messages.value.slice(0, index - 1)
+  ask(prevUser.content)
+}
+
+async function copyAnswer(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('已复制回答')
+  } catch {
+    ElMessage.warning('当前浏览器不支持自动复制，请手动选择文本')
   }
 }
 
@@ -226,185 +366,415 @@ async function scrollToBottom() {
 </script>
 
 <style scoped>
+/* ---------------- 页面骨架 ---------------- */
 .ai-page {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 16px 20px;
-  box-sizing: border-box;
+  padding: 14px 18px 16px;
   background: var(--surface-page);
 }
+.ai-page button {
+  font-family: inherit;
+}
 
-.page-header {
+/* ---------------- 页头（单行，无卡片） ---------------- */
+.ai-head {
   display: flex;
   flex-shrink: 0;
+  gap: 10px;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
+  padding: 0 2px 12px;
 }
-.page-header h2 {
-  margin: 0;
-  font-size: 18px;
-  color: var(--text-strong);
-}
-.page-sub {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.model-tag {
-  padding: 4px 10px;
-  font-size: 12px;
+.head-badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 17px;
   color: var(--primary);
   background: var(--primary-soft);
   border: 1px solid var(--primary-soft-border);
-  border-radius: 999px;
+  border-radius: 9px;
 }
-
-.meta-bar {
-  display: flex;
-  flex-shrink: 0;
-  gap: 16px;
-  align-items: center;
-  padding: 8px 12px;
-  margin-bottom: 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+.head-main {
+  min-width: 0;
 }
-.meta-item b {
-  margin-right: 6px;
+.head-main h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--text-strong);
 }
-.meta-hint {
+.head-main p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.head-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
   margin-left: auto;
+}
+.meta-chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+.meta-chip .el-icon {
+  font-size: 12px;
   color: var(--text-disabled);
 }
+.new-chat.el-button {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-border);
+}
+.new-chat.el-button.is-disabled,
+.new-chat.el-button.is-disabled:hover {
+  color: var(--text-disabled);
+  background: var(--surface-subtle);
+  border-color: var(--border-subtle);
+}
 
-/* 聊天区 */
-.chat-box {
+/* ---------------- 对话主体 ---------------- */
+.ai-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+.chat {
   flex: 1;
   min-height: 0;
-  padding: 12px 4px;
+  padding: 16px 20px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.chat-empty {
+.chat-blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.chat-inner {
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+/* ---------------- 空状态 ---------------- */
+.blank {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: var(--text-secondary);
+  width: 100%;
+  max-width: 620px;
+  padding: 8px 0;
+  text-align: center;
 }
-.empty-title {
-  margin: 0 0 6px;
-  font-size: 16px;
+.blank-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 12px;
+}
+.blank h3 {
+  margin: 12px 0 0;
+  font-size: 18px;
   font-weight: 600;
   color: var(--text-strong);
 }
-.empty-sub {
-  margin: 0 0 12px;
+.blank-sub {
+  margin: 6px 0 0;
   font-size: 13px;
+  color: var(--text-secondary);
 }
-.quick-list {
+.scene-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 20px;
+}
+.scene-card {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-}
-.quick-btn {
-  padding: 6px 14px;
-  font-size: 13px;
-  color: var(--primary);
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  text-align: left;
   cursor: pointer;
   background: var(--surface);
-  border: 1px solid var(--primary-soft-border);
-  border-radius: 999px;
-  transition: background-color 0.15s;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  transition: border-color 0.15s, background-color 0.15s;
 }
-.quick-btn:hover {
+.scene-card:hover {
+  background: var(--interactive-hover);
+  border-color: var(--primary-soft-border);
+}
+.scene-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  color: var(--primary);
   background: var(--primary-soft);
+  border-radius: 8px;
+}
+.scene-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.scene-text b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.scene-text em {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-arrow {
+  flex: none;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-disabled);
+}
+.scene-card:hover .scene-arrow {
+  color: var(--primary);
 }
 
+/* ---------------- 消息 ---------------- */
 .msg {
-  display: flex;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 .msg.user {
+  display: flex;
   justify-content: flex-end;
 }
-.msg.assistant {
-  justify-content: flex-start;
-}
-.bubble {
-  max-width: 78%;
-  padding: 10px 14px;
-  font-size: 14px;
-  line-height: 1.6;
-  border-radius: 10px;
-}
-.msg.user .bubble {
-  color: #fff;
-  background: linear-gradient(145deg, #4a7bff, #1552ff);
-}
-.msg.assistant .bubble {
+.user-bubble {
+  max-width: 74%;
+  padding: 9px 13px;
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--text-strong);
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  word-break: break-word;
+  background: var(--surface-soft);
+  border-radius: 12px 12px 4px 12px;
 }
-.msg-content {
-  white-space: pre-wrap;
+.answer {
+  min-width: 0;
+}
+.answer-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.bot-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 6px;
+}
+.answer-head b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.answer-time {
+  font-size: 12px;
+  color: var(--text-disabled);
+}
+.answer-text {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-regular);
   word-break: break-word;
 }
 
-/* 打字动画 */
-.typing {
+/* ---------------- 回答内的 Markdown（v-html 内容需深度选择器） ---------------- */
+.answer-text :deep(h1),
+.answer-text :deep(h2),
+.answer-text :deep(h3),
+.answer-text :deep(h4) {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-strong);
+}
+.answer-text :deep(h1) {
+  font-size: 15px;
+}
+.answer-text :deep(h1:first-child),
+.answer-text :deep(p:first-child) {
+  margin-top: 0;
+}
+.answer-text :deep(p) {
+  margin: 6px 0;
+}
+.answer-text :deep(ul),
+.answer-text :deep(ol) {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+.answer-text :deep(li) {
+  margin: 3px 0;
+}
+.answer-text :deep(strong) {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.answer-text :deep(code) {
+  padding: 1px 5px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  color: var(--violet-strong);
+  background: var(--violet-soft);
+  border-radius: 4px;
+}
+.answer-text :deep(pre) {
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-x: auto;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+.answer-text :deep(pre code) {
+  padding: 0;
+  color: var(--text-regular);
+  background: none;
+}
+.answer-text :deep(table) {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  font-size: 12px;
+  border: 1px solid var(--border-subtle);
+  border-collapse: collapse;
+  border-radius: 8px;
+}
+.answer-text :deep(th),
+.answer-text :deep(td) {
+  padding: 7px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.answer-text :deep(th) {
+  font-weight: 600;
+  color: var(--text-strong);
+  white-space: nowrap;
+  background: var(--surface-subtle);
+}
+.answer-text :deep(tbody tr:last-child td) {
+  border-bottom: none;
+}
+.answer-text :deep(blockquote) {
+  padding: 4px 12px;
+  margin: 8px 0;
   color: var(--text-secondary);
+  border-left: 2px solid var(--border-strong);
 }
-.typing i {
-  margin-left: 2px;
-  font-style: normal;
-  animation: blink 1.2s infinite;
+.answer-text :deep(hr) {
+  margin: 14px 0;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
 }
-.typing i:nth-child(3) {
-  animation-delay: 0.2s;
-}
-.typing i:nth-child(4) {
-  animation-delay: 0.4s;
-}
-@keyframes blink {
-  0%, 100% { opacity: 0.2; }
-  50% { opacity: 1; }
+.answer-text :deep(a) {
+  color: var(--primary);
 }
 
-/* 工具痕迹 */
-.tool-traces {
+/* ---------------- 取数过程 ---------------- */
+.trace {
   margin-top: 8px;
-  border-top: 1px dashed var(--border-subtle);
+  overflow: hidden;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
 }
-.tool-traces :deep(.el-collapse-item__header) {
-  height: 32px;
+.trace-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 10px;
   font-size: 12px;
   color: var(--text-secondary);
-  line-height: 32px;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
 }
-.tool-traces :deep(.el-collapse-item__content) {
-  padding-bottom: 6px;
+.trace-bar:hover {
+  color: var(--text-strong);
 }
-.trace-item {
-  padding: 6px 8px;
-  margin-bottom: 6px;
-  background: var(--surface-subtle);
-  border-radius: 6px;
+.trace-ok {
+  font-size: 12px;
+  color: var(--success);
 }
-.trace-head {
+.trace-toggle {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-disabled);
+}
+.trace-body {
+  padding: 2px 10px 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+.trace-row + .trace-row {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+}
+.trace-line {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 3px;
 }
 .trace-name {
   font-size: 12px;
@@ -414,117 +784,311 @@ async function scrollToBottom() {
 .trace-status {
   padding: 0 6px;
   font-size: 11px;
-  line-height: 18px;
+  line-height: 17px;
   border-radius: 4px;
 }
 .trace-status.SUCCESS {
-  color: var(--success);
-  background: rgba(103, 194, 58, 0.12);
+  color: var(--success-strong);
+  background: var(--success-soft);
 }
 .trace-status.PERMISSION_DENIED,
 .trace-status.PARAM_ERROR {
-  color: #e6a23c;
-  background: rgba(230, 162, 60, 0.12);
+  color: var(--warning-strong);
+  background: var(--warning-soft);
 }
 .trace-status.ERROR {
-  color: #f56c6c;
-  background: rgba(245, 108, 108, 0.12);
+  color: var(--danger-strong);
+  background: var(--danger-soft);
 }
 .trace-dur {
   margin-left: auto;
   font-size: 11px;
   color: var(--text-disabled);
 }
-.trace-line {
+.trace-detail {
+  margin-top: 2px;
+  overflow: hidden;
   font-size: 11px;
   color: var(--text-secondary);
-  word-break: break-all;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 采购建议卡片 */
-.suggestion-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-}
-.suggestion-card {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  background: var(--surface-subtle);
+/* ---------------- 采购建议 ---------------- */
+.sug-card {
+  margin-top: 12px;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 10px;
 }
-.sug-name {
-  font-size: 13px;
+.sug-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sug-head b {
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-strong);
 }
-.sug-meta {
-  margin-top: 2px;
+.sug-rule {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.sug-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+.sug-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+}
+.sug-row + .sug-row {
+  border-top: 1px solid var(--border-subtle);
+}
+.sug-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sug-qty {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
   font-size: 12px;
   color: var(--text-secondary);
 }
-.sug-urgency {
-  display: inline-block;
-  padding: 1px 8px;
-  margin-top: 4px;
+.sug-qty em {
+  font-style: normal;
+  color: var(--text-secondary);
+}
+.sug-qty i {
+  font-style: normal;
+  color: var(--text-disabled);
+}
+.sug-qty b {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.sug-tag {
+  flex: none;
+  padding: 0 7px;
   font-size: 11px;
-  line-height: 18px;
+  line-height: 19px;
   border-radius: 4px;
 }
-.sug-urgency.URGENT {
-  color: #f56c6c;
-  background: rgba(245, 108, 108, 0.12);
+.sug-tag.URGENT {
+  color: var(--danger-strong);
+  background: var(--danger-soft);
 }
-.sug-urgency.NORMAL {
-  color: #e6a23c;
-  background: rgba(230, 162, 60, 0.12);
+.sug-tag.NORMAL {
+  color: var(--warning-strong);
+  background: var(--warning-soft);
 }
-.sug-urgency.CHASE {
-  color: #b88230;
-  background: rgba(184, 130, 48, 0.12);
+.sug-tag.CHASE {
+  color: var(--violet-strong);
+  background: var(--violet-soft);
 }
-.sug-urgency.NONE {
+.sug-tag.NONE {
   color: var(--text-disabled);
-  background: rgba(144, 147, 153, 0.12);
+  background: var(--surface-soft);
+}
+.sug-act {
+  flex: none;
+  font-size: 12px;
+}
+.sug-act-none {
+  color: var(--text-disabled);
 }
 
-/* 输入区 */
-.input-bar {
-  flex-shrink: 0;
-  padding: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-}
-.input-bar :deep(.el-textarea__inner) {
-  box-shadow: none;
-}
-.input-actions {
+/* ---------------- 回答底部操作 ---------------- */
+.answer-foot {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 14px;
   align-items: center;
-  margin-top: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
-.mini-quick {
-  padding: 4px 10px;
+.ghost-act {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  padding: 0;
   font-size: 12px;
   color: var(--text-secondary);
   cursor: pointer;
+  background: transparent;
+  border: none;
+}
+.ghost-act:hover {
+  color: var(--primary);
+}
+.ghost-act .el-icon {
+  font-size: 12px;
+}
+.answer-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+
+/* ---------------- 打字动画 ---------------- */
+.typing {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.typing i {
+  width: 4px;
+  height: 4px;
+  background: var(--primary);
+  border-radius: 50%;
+  animation: blink 1.2s infinite;
+}
+.typing i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.typing i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.typing span {
+  margin-left: 4px;
+}
+@keyframes blink {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+/* ---------------- 输入区 ---------------- */
+.composer {
+  flex-shrink: 0;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.composer-inner {
+  max-width: 780px;
+  padding: 9px 12px 8px;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.composer-inner.is-focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--el-color-primary-light-9);
+}
+.composer-inner :deep(.el-textarea__inner) {
+  min-height: 24px !important;
+  padding: 2px 0;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-strong);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.composer-inner :deep(.el-textarea__inner::placeholder) {
+  color: var(--text-disabled);
+}
+.composer-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+.ro-chip {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
   background: var(--surface-subtle);
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: 5px;
 }
-.mini-quick:hover {
-  color: var(--primary);
-  border-color: var(--primary-soft-border);
+.ro-chip .el-icon {
+  font-size: 11px;
+  color: var(--success);
 }
-.input-actions .el-button {
+.enter-hint {
   margin-left: auto;
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+.send-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  color: var(--text-disabled);
+  cursor: not-allowed;
+  background: var(--surface-soft);
+  border: none;
+  border-radius: 50%;
+  transition: background-color 0.15s, color 0.15s;
+}
+.send-btn.ready {
+  color: var(--primary-foreground);
+  cursor: pointer;
+  background: var(--primary);
+}
+.send-btn.ready:hover {
+  background: var(--primary-hover);
+}
+.spin {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--el-color-primary-light-7);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.composer-tip {
+  max-width: 780px;
+  margin: 7px auto 0;
+  font-size: 11px;
+  color: var(--text-disabled);
+  text-align: center;
+}
+
+/* ---------------- 窄屏适配 ---------------- */
+@media (max-width: 900px) {
+  .ai-page {
+    padding: 12px 12px 14px;
+  }
+  .head-main p {
+    display: none;
+  }
+  .chat {
+    padding: 14px 14px;
+  }
+  .composer {
+    padding: 8px 12px 10px;
+  }
 }
 </style>
