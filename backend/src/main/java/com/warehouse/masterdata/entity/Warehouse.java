@@ -1,6 +1,7 @@
 package com.warehouse.masterdata.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -30,6 +31,10 @@ public class Warehouse {
 
     /** 仓库负责人ID，关联 sys_user.id */
     private Long managerId;
+
+    /** 仓库负责人姓名（非数据库字段，list 查询时回填用于界面展示） */
+    @TableField(exist = false)
+    private String managerName;
 
     /** 状态：1 启用 / 0 停用；停用后不可作为单据的入库/出库仓库 */
     private Integer status;

@@ -63,6 +63,8 @@ export const deleteCustomer = (id: number) => request.delete(`/masterdata/custom
 export const getWarehouseList = () => request.get('/masterdata/warehouse/list')
 /** PUT /masterdata/warehouse：修改仓库信息 */
 export const updateWarehouse = (data: any) => request.put('/masterdata/warehouse', data)
+/** GET /masterdata/warehouse/{id}/overview：获取仓库概况（库存种类/总量/低库存数） */
+export const getWarehouseOverview = (id: number) => request.get(`/masterdata/warehouse/${id}/overview`)
 
 // ============ 采购 ============
 /** POST /purchase：新建采购单 */
@@ -124,6 +126,8 @@ export const getStocktakeDetail = (id: number) => request.get(`/stocktake/${id}`
 
 // ============ 系统管理 ============
 // —— 用户 ——
+/** GET /system/user/list：获取启用用户列表（供负责人等下拉选择） */
+export const getUserList = () => request.get('/system/user/list')
 /** GET /system/user/page：分页查询系统用户 */
 export const getUserPage = (params: any) => request.get('/system/user/page', { params })
 /** POST /system/user：新增用户 */

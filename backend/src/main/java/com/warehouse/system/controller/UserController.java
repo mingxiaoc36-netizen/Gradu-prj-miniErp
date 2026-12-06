@@ -145,6 +145,25 @@ public class UserController {
         return Result.ok();
     }
 
+    /**
+     * 返回全部启用用户（脱敏），供仓库负责人等下拉选择。
+     * 需要 system:user（用户管理）或 masterdata:warehouse（仓库管理）权限。
+     *
+     * @return 启用用户列表（含 id/username/realName，已清空密码哈希）
+     */
+    @GetMapping("/list")
+    @PreAuthorize("hasAnyAuthority('system:user','masterdata:warehouse')")
+    public Result<List<SysUser>> list() {
+        List<SysUser> users = userMapper.selectList(
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getStatus, 1)
+                        .orderByAsc(SysUser::getId));
+        for (SysUser user : users) {
+            user.setPasswordHash(null);
+        }
+        return Result.ok(users);
+    }
+
     private void saveRoles(Long userId, List<Long> roleIds) {
         userRoleMapper.deleteByUserId(userId);
         if (roleIds != null) {
