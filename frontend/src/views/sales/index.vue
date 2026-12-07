@@ -96,29 +96,39 @@
         <el-button size="small" type="primary" @click="addItem">添加明细</el-button>
       </div>
       <el-table :data="form.items" border size="small">
-        <el-table-column label="商品" min-width="220">
+        <el-table-column label="商品" min-width="240">
           <template #default="{ row }">
             <el-select v-model="row.productId" filterable placeholder="选择商品" style="width: 100%" @change="onProductChange(row)">
-              <el-option v-for="p in products" :key="p.id" :label="`${p.productName}（${p.unitName}）`" :value="p.id" />
+              <el-option v-for="p in products" :key="p.id" :label="`${p.productName}（${p.unitName}）`" :value="p.id">
+                <div class="product-option">
+                  <span class="product-option__name">{{ p.productName }}（{{ p.unitName }}）</span>
+                  <span class="product-option__meta">
+                    {{ p.productCode }}<template v-if="p.specification"> · {{ p.specification }}</template>
+                  </span>
+                </div>
+              </el-option>
             </el-select>
+            <div v-if="productOf(row)" class="line-meta">
+              {{ productOf(row).productCode }}<template v-if="productOf(row).specification"> · {{ productOf(row).specification }}</template>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="数量" width="150">
+        <el-table-column label="数量" width="160">
           <template #default="{ row }">
             <el-input-number v-model="row.quantity" :min="0.001" :precision="3" style="width: 100%" />
           </template>
         </el-table-column>
-        <el-table-column label="单价(¥)" width="150">
+        <el-table-column label="单价(¥)" width="160">
           <template #default="{ row }">
             <el-input-number v-model="row.unitPrice" :min="0" :precision="2" style="width: 100%" />
           </template>
         </el-table-column>
         <el-table-column label="金额(¥)" width="110" align="right">
           <template #default="{ row }">
-            {{ lineAmount(row) }}
+            <span class="tabular-nums">{{ lineAmount(row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="" width="60" align="center">
+        <el-table-column label="操作" width="90" align="center">
           <template #default="{ $index }">
             <el-button link type="danger" @click="form.items.splice($index, 1)">删除</el-button>
           </template>
@@ -300,6 +310,11 @@ function onProductChange(row: any) {
   }
 }
 
+/** 明细行当前选择的商品：用于在行内展示编码与规格，避免只看到名称时选错 SKU */
+function productOf(row: any) {
+  return products.value.find((p: any) => p.id === row.productId)
+}
+
 /** 保存草稿：校验必填项与明细完整性，按 form.id 决定新增或更新，成功后刷新列表 */
 async function handleSave() {
   if (!form.customerId) return ElMessage.warning('请选择客户')
@@ -390,5 +405,37 @@ onMounted(async () => {
 .total-row b {
   color: var(--el-color-primary);
   font-size: 16px;
+}
+/* 商品下拉：名称 + 编码/规格同排展示，区分同名 SKU */
+.product-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.product-option__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.product-option__meta {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 明细行内补充显示商品编码与规格 */
+.line-meta {
+  padding-left: 2px;
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
