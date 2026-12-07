@@ -32,7 +32,7 @@
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑分类' : '新增分类'" width="440px">
-      <el-form :model="form" label-width="90px">
+      <el-form :model="form" label-width="100px">
         <el-form-item label="上级分类">
           <el-select v-model="form.parentId" placeholder="不选则为一级分类" clearable style="width: 100%">
             <el-option v-for="c in rootCategories" :key="c.id" :label="c.categoryName" :value="c.id" />

@@ -69,6 +69,10 @@ INSERT INTO sys_permission (id, parent_id, permission_code, permission_name, per
 INSERT INTO sys_permission (id, parent_id, permission_code, permission_name, permission_type, route_path, sort_no, status) VALUES
 (64, 60, 'ai:config', '大模型配置', 'MENU', '/system/ai-config', 3, 1);
 
+-- AI 调用日志（AI 助手 → 调用日志抽屉）：只授 ADMIN，用于审计追溯与答辩演示
+INSERT INTO sys_permission (id, parent_id, permission_code, permission_name, permission_type, route_path, sort_no, status) VALUES
+(65, 60, 'ai:audit', 'AI 调用日志', 'BUTTON', NULL, 4, 1);
+
 -- ------------------------------------------------------------
 -- 角色-权限关联
 -- ------------------------------------------------------------

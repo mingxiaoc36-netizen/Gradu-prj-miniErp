@@ -3,7 +3,7 @@
 """
 生成 data-analytics.sql —— 统计分析模块的演示数据（方案 §11）。
 
-设计目标：让 S3 的六类场景在演示日（2026-12-04）同时可见
+设计目标：让 S3 的六类场景在演示日（默认 2026-12-07）同时可见
   1. 正常动销   商品 1 华为手机    Q=60  S=20  U=48  d=1.6   L=3（3 个样本）
   2. 突增需求   商品 2 小米平板    Q=10  S=50  U=150 高风险
   3. 间歇需求   商品 3 Apple Watch Q=12  S=15  U=12  中风险
@@ -19,7 +19,12 @@
   b. 时间全部写死绝对值，不用 NOW()，保证每次启动结果一致
   c. 主键续号，不与 data.sql 冲突
 
-用法：python backend/tools/gen_analytics_data.py
+用法：
+    python backend/tools/gen_analytics_data.py                 # 默认演示日 2026-12-07
+    DEMO_DATE=2026-12-20 python backend/tools/gen_analytics_data.py   # 答辩前平移演示日
+
+演示日可配置：下面的销售/采购计划按“相对演示日的天数”保持不变，
+脚本统一按 SHIFT 平移所有日期，因此刷新数据不会改变六类场景的相对结构。
 """
 
 import datetime
@@ -27,8 +32,11 @@ import os
 
 # ---------------------------------------------------------------- 基准参数
 
-D = datetime.date(2026, 12, 4)                       # 演示日
-WINDOW_START = D - datetime.timedelta(days=30)       # 30 天窗口起点 2026-11-04
+# 计划表中的日期原本锚定在这一天；SHIFT 是演示日相对它的偏移。
+PLAN_D = datetime.date(2026, 12, 4)
+D = datetime.date.fromisoformat(os.environ.get("DEMO_DATE", "2026-12-07"))  # 演示日
+SHIFT = D - PLAN_D
+WINDOW_START = D - datetime.timedelta(days=30)       # 30 天窗口起点
 RESOURCES = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "src", "main", "resources", "data-analytics.sql",
@@ -106,7 +114,13 @@ PURCHASE_OPEN = [
 
 
 def d(s):
-    return datetime.datetime.strptime(s, "%Y-%m-%d").date()
+    """计划表中的绝对日期 + 演示日偏移。"""
+    return datetime.datetime.strptime(s, "%Y-%m-%d").date() + SHIFT
+
+
+def ds(s):
+    """把计划表中的日期字符串按演示日偏移后转回字符串，供 SQL 字面量使用。"""
+    return d(s).isoformat()
 
 
 # 每个商品的事件流：采购入库在前（09:00），销售出库在后（15:00）
@@ -213,16 +227,16 @@ w("-- ============================================================")
 w("-- 统计分析演示数据（方案 §11 补造规格）")
 w("-- 由 backend/tools/gen_analytics_data.py 生成，请勿手工修改")
 w("--")
-w("-- 衔接关系：本脚本接在 data.sql 之后加载，流水时间从 2026-10-25 起，")
+w(f"-- 衔接关系：本脚本接在 data.sql 之后加载，流水时间从 {ds('2026-10-25')} 起，")
 w("-- 与 data.sql 中截至 2026-10-22 的历史互不重叠。")
-w("-- 演示日 D=2026-12-04，30 天窗口 [2026-11-04, 2026-12-04)。")
+w(f"-- 演示日 D={D}，30 天窗口 [{WINDOW_START}, {D})。")
 w("-- ============================================================")
 w("")
 w("-- ------------------------------------------------------------")
 w("-- 新增商品：新品场景（观测仅 14 天，触发 DATA_INSUFFICIENT）")
 w("-- ------------------------------------------------------------")
 w("INSERT INTO product (id, product_code, barcode, product_name, category_id, specification, unit_name, purchase_price, sale_price, status, created_at) VALUES")
-w("(9, 'P009', '6941234500094', '华为 Sound Joy 便携蓝牙音箱', 14, '蓝牙 5.2 20W 户外', '台', 303.48, 349.00, 1, '2026-11-20 10:00:00');")
+w(f"(9, 'P009', '6941234500094', '华为 Sound Joy 便携蓝牙音箱', 14, '蓝牙 5.2 20W 户外', '台', 303.48, 349.00, 1, '{ds('2026-11-20')} 10:00:00');")
 w("")
 w("-- ------------------------------------------------------------")
 w("-- 销售单（同一天的多商品销售合并为一张单）")
@@ -306,28 +320,28 @@ for pid in sorted(PRODUCTS):
     q = PRODUCTS[pid][3]
     s = PRODUCTS[pid][4]
     updates.append(f"UPDATE inventory SET quantity = {q:.3f}, minimum_quantity = {s:.3f}, "
-                   f"version = version + 1, updated_at = '2026-12-03 15:00:00' "
+                   f"version = version + 1, updated_at = '{ds('2026-12-03')} 15:00:00' "
                    f"WHERE warehouse_id = 1 AND product_id = {pid}")
 w(";\n".join(updates) + ";")
 w("")
 w("-- 库存更新的兜底：商品 9 原不存在库存行，需要插入")
 w("INSERT INTO inventory (id, warehouse_id, product_id, quantity, minimum_quantity, version, updated_at) VALUES")
-w("(9, 1, 9, 6.000, 2.000, 1, '2026-12-03 15:00:00');")
+w(f"(9, 1, 9, 6.000, 2.000, 1, '{ds('2026-12-03')} 15:00:00');")
 w("")
 w("-- ------------------------------------------------------------")
 w("-- 商品建立时间：data.sql 未指定 created_at，默认取建表时刻（每次启动都是"
   "“今天”），这会让观测天数恒为 0、所有商品被判成数据不足。这里回填真实上架时间。")
 w("-- 注意：只回填已有商品的上架日，不能为了让新品通过校验而向前伪造。")
 w("-- ------------------------------------------------------------")
-w("UPDATE product SET created_at = '2026-08-01 09:00:00' WHERE id BETWEEN 1 AND 8;")
-w("UPDATE product SET created_at = '2026-11-20 10:00:00' WHERE id = 9;")
+w(f"UPDATE product SET created_at = '{ds('2026-08-01')} 09:00:00' WHERE id BETWEEN 1 AND 8;")
+w(f"UPDATE product SET created_at = '{ds('2026-11-20')} 10:00:00' WHERE id = 9;")
 w("")
 w("-- ------------------------------------------------------------")
 w("-- 统计配置（S1 口径基座的可靠起点与规则版本）")
 w("-- ------------------------------------------------------------")
 w("DELETE FROM sys_config WHERE config_key IN ('analytics.reliable_data_start', 'analytics.rule_version');")
 w("INSERT INTO sys_config (config_key, config_value, value_type, remark) VALUES")
-w("('analytics.reliable_data_start', '2026-09-01', 'DATE', '统计分析可靠数据起点，早于此日期的流水不参与需求推断'),")
+w(f"('analytics.reliable_data_start', '{ds('2026-09-01')}', 'DATE', '统计分析可靠数据起点，早于此日期的流水不参与需求推断'),")
 w("('analytics.rule_version', 'v1', 'STRING', '统计规则版本号，随分析结果返回');")
 w("")
 
@@ -342,7 +356,8 @@ print(f"流水 {len(lines)} 条")
 print()
 print(f"{'商品':<4}{'名称':<34}{'Q':>6}{'S':>6}{'30天U':>8}{'d':>7}")
 for pid in sorted(PRODUCTS):
+    # 注意：flow 里已是平移后的实际日期，必须原样解析，不能再走 d() 二次平移
     u = sum(-(x[6]) for x in flow if x[5] == pid and x[1] == "SALES_OUT"
-            and WINDOW_START <= d(x[0][:10]) < D)
+            and WINDOW_START <= datetime.date.fromisoformat(x[0][:10]) < D)
     name = PRODUCTS[pid][0][:30]
     print(f"{pid:<4}{name:<34}{PRODUCTS[pid][3]:>6}{PRODUCTS[pid][4]:>6}{u:>8}{u / 30:>7.2f}")

@@ -28,7 +28,7 @@
     </div>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑角色' : '新增角色'" width="520px">
-      <el-form :model="form" label-width="90px">
+      <el-form :model="form" label-width="100px">
         <el-form-item label="角色编码" required>
           <el-input v-model="form.roleCode" :disabled="!!form.id" />
         </el-form-item>

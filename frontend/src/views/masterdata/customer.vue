@@ -52,7 +52,7 @@
     </div>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑客户' : '新增客户'" width="480px">
-      <el-form :model="form" label-width="90px">
+      <el-form :model="form" label-width="100px">
         <el-form-item label="客户编码" required>
           <el-input v-model="form.customerCode" :disabled="!!form.id" />
         </el-form-item>

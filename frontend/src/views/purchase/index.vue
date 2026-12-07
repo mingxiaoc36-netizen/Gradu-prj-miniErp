@@ -5,45 +5,47 @@
         <div class="page-title">采购管理</div>
         <div class="page-subtitle">采购草稿、确认、整单入库</div>
       </div>
-      <el-button type="primary" @click="openAdd">新建采购单</el-button>
+      <el-button v-if="hasPerm('purchase')" type="primary" @click="openAdd">新建采购单</el-button>
     </div>
 
     <div class="card-panel">
-      <div class="search-bar">
-        <div class="filter-item">
-          <label>采购单号</label>
-          <el-input v-model="query.keyword" placeholder="请输入采购单号" clearable @keyup.enter="loadData" />
+      <div class="list-toolbar">
+        <div class="status-tabs">
+          <button
+            v-for="tab in statusTabs"
+            :key="tab.value || 'ALL'"
+            type="button"
+            class="status-tab"
+            :class="{ 'is-active': query.status === tab.value }"
+            @click="changeStatus(tab.value)"
+          >
+            {{ tab.label }}
+          </button>
         </div>
-        <div class="filter-actions">
-          <el-button type="primary" @click="loadData">
-            <el-icon><Search /></el-icon>
-            <span>查询</span>
-          </el-button>
-          <el-button @click="resetQuery">
-            <el-icon><RefreshLeft /></el-icon>
-            <span>重置</span>
-          </el-button>
-        </div>
-      </div>
 
-      <div class="status-tabs">
-        <button
-          v-for="tab in statusTabs"
-          :key="tab.value || 'ALL'"
-          type="button"
-          class="status-tab"
-          :class="{ 'is-active': query.status === tab.value }"
-          @click="changeStatus(tab.value)"
-        >
-          {{ tab.label }}
-        </button>
+        <div class="search-bar">
+          <div class="filter-item">
+            <label>采购单号</label>
+            <el-input v-model="query.keyword" placeholder="请输入采购单号" clearable @keyup.enter="loadData" />
+          </div>
+          <div class="filter-actions">
+            <el-button type="primary" @click="loadData">
+              <el-icon><Search /></el-icon>
+              <span>查询</span>
+            </el-button>
+            <el-button @click="resetQuery">
+              <el-icon><RefreshLeft /></el-icon>
+              <span>重置</span>
+            </el-button>
+          </div>
+        </div>
       </div>
 
       <el-table :data="list" v-loading="loading">
         <el-table-column prop="orderNo" label="采购单号" min-width="180" />
         <el-table-column prop="supplierName" label="供应商" min-width="180" show-overflow-tooltip />
         <el-table-column prop="orderDate" label="单据日期" width="122" />
-        <el-table-column prop="totalAmount" label="金额(¥)" width="116" align="right" />
+        <el-table-column prop="totalAmount" label="金额(¥)" width="116" align="right" class-name="tabular" />
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag size="small" :class="statusClass(row.status)">{{ statusText(row.status) }}</el-tag>
@@ -51,10 +53,10 @@
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="doConfirm(row)">确认</el-button>
-            <el-button v-if="row.status === 'CONFIRMED'" link type="primary" @click="doComplete(row)">入库</el-button>
-            <el-button v-if="['DRAFT', 'CONFIRMED'].includes(row.status)" link type="danger" @click="doCancel(row)">取消</el-button>
+            <el-button v-if="row.status === 'DRAFT' && hasPerm('purchase')" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="row.status === 'DRAFT' && hasPerm('purchase:confirm')" link type="primary" @click="doConfirm(row)">确认</el-button>
+            <el-button v-if="row.status === 'CONFIRMED' && hasPerm('purchase:complete')" link type="primary" @click="doComplete(row)">入库</el-button>
+            <el-button v-if="['DRAFT', 'CONFIRMED'].includes(row.status) && hasPerm('purchase:cancel')" link type="danger" @click="doCancel(row)">取消</el-button>
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
@@ -68,7 +70,7 @@
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑采购单' : '新建采购单'" width="860px" :close-on-click-modal="false">
-      <el-form :model="form" label-width="90px">
+      <el-form :model="form" label-width="100px">
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="供应商" required>
@@ -186,7 +188,10 @@ import {
 } from '@/api'
 import { getSupplierList, getProductList } from '@/api'
 import { lineAmount as calcLineAmount, totalAmount as calcTotalAmount, formatMoney } from '@/utils/money'
+import { usePermission } from '@/utils/permission'
 import CompletionReceiptDialog from '@/components/CompletionReceiptDialog.vue'
+
+const { hasPerm } = usePermission()
 
 // ===== 列表数据 =====
 const loading = ref(false)

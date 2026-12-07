@@ -8,102 +8,130 @@
     </div>
 
     <div class="card-panel">
-      <el-tabs v-model="activeTab">
-        <!-- 实时库存 -->
-        <el-tab-pane label="实时库存" name="stock">
-          <div class="search-bar">
-            <div class="filter-item">
-              <label>商品</label>
-              <el-input v-model="stockQuery.keyword" placeholder="商品编码 / 名称" clearable @keyup.enter="loadStock" />
-            </div>
-            <div class="filter-item filter-item--inline">
-              <el-checkbox v-model="stockQuery.lowStock" @change="loadStock">仅看低库存</el-checkbox>
-            </div>
-            <div class="filter-actions">
-              <el-button type="primary" @click="loadStock">
-                <el-icon><Search /></el-icon>
-                <span>查询</span>
-              </el-button>
-            </div>
+      <!-- 工具栏：视图切换 + 筛选合并为一行 -->
+      <div class="list-toolbar">
+        <div class="status-tabs" role="tablist" aria-label="库存视图切换">
+          <button
+            type="button"
+            role="tab"
+            class="status-tab"
+            :class="{ 'is-active': activeTab === 'stock' }"
+            :aria-selected="activeTab === 'stock'"
+            @click="activeTab = 'stock'"
+          >
+            实时库存
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="status-tab"
+            :class="{ 'is-active': activeTab === 'record' }"
+            :aria-selected="activeTab === 'record'"
+            @click="activeTab = 'record'"
+          >
+            库存流水
+          </button>
+        </div>
+
+        <!-- 实时库存筛选 -->
+        <div v-if="activeTab === 'stock'" class="search-bar">
+          <div class="filter-item">
+            <label>商品</label>
+            <el-input v-model="stockQuery.keyword" placeholder="商品编码 / 名称" clearable @keyup.enter="loadStock" />
           </div>
-
-          <el-table :data="stockList" v-loading="stockLoading">
-            <el-table-column prop="productCode" label="编码" width="100" />
-            <el-table-column prop="productName" label="商品名称" min-width="160" />
-            <el-table-column prop="categoryName" label="分类" width="112" />
-            <el-table-column prop="quantity" label="当前库存" width="100" align="right" />
-            <el-table-column prop="minimumQuantity" label="最低库存" width="100" align="right" />
-            <el-table-column prop="unitName" label="单位" width="70" align="center" />
-            <el-table-column label="状态" width="90" align="center">
-              <template #default="{ row }">
-                <el-tag :type="isLow(row) ? 'danger' : 'success'" size="small">{{ isLow(row) ? '低库存' : '正常' }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="130" fixed="right">
-              <template #default="{ row }">
-                <el-button link type="primary" @click="openMinimum(row)">设置最低库存</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-
-          <div class="pagination-wrap">
-            <el-pagination v-model:current-page="stockQuery.pageNum" v-model:page-size="stockQuery.pageSize" :total="stockTotal"
-              layout="total, prev, pager, next" @current-change="loadStock" />
+          <el-checkbox v-model="stockQuery.lowStock" @change="loadStock">仅看低库存</el-checkbox>
+          <div class="filter-actions">
+            <el-button type="primary" @click="loadStock">
+              <el-icon><Search /></el-icon>
+              <span>查询</span>
+            </el-button>
           </div>
-        </el-tab-pane>
+        </div>
 
-        <!-- 库存流水 -->
-        <el-tab-pane label="库存流水" name="record">
-          <div class="search-bar">
-            <div class="filter-item">
-              <label>业务类型</label>
-              <el-select v-model="recordQuery.bizType" placeholder="全部类型" clearable @change="loadRecord">
-                <el-option label="采购入库" value="PURCHASE_IN" />
-                <el-option label="销售出库" value="SALES_OUT" />
-                <el-option label="盘点调整" value="STOCKTAKE_ADJUST" />
-              </el-select>
-            </div>
-            <div class="filter-item">
-              <label>商品</label>
-              <el-select v-model="recordQuery.productId" placeholder="全部商品" clearable filterable @change="loadRecord">
-                <el-option v-for="p in products" :key="p.id" :label="p.productName" :value="p.id" />
-              </el-select>
-            </div>
-            <div class="filter-actions">
-              <el-button type="primary" @click="loadRecord">
-                <el-icon><Search /></el-icon>
-                <span>查询</span>
-              </el-button>
-            </div>
+        <!-- 库存流水筛选 -->
+        <div v-else class="search-bar">
+          <div class="filter-item">
+            <label>业务类型</label>
+            <el-select v-model="recordQuery.bizType" placeholder="全部类型" clearable @change="loadRecord">
+              <el-option label="采购入库" value="PURCHASE_IN" />
+              <el-option label="销售出库" value="SALES_OUT" />
+              <el-option label="盘点调整" value="STOCKTAKE_ADJUST" />
+            </el-select>
           </div>
-
-          <el-table :data="recordList" v-loading="recordLoading">
-            <el-table-column prop="occurredAt" label="时间" width="180" />
-            <el-table-column label="类型" width="110" align="center">
-              <template #default="{ row }">
-                <el-tag size="small" :type="bizTypeTag(row.bizType)">{{ bizTypeText(row.bizType) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="productName" label="商品" min-width="150" />
-            <el-table-column prop="bizOrderNo" label="来源单号" min-width="160" />
-            <el-table-column prop="beforeQuantity" label="变动前" width="90" align="right" />
-            <el-table-column label="变动量" width="90" align="right">
-              <template #default="{ row }">
-                <span :style="{ color: Number(row.changeQuantity) > 0 ? 'var(--success-strong)' : 'var(--danger-strong)' }">
-                  {{ Number(row.changeQuantity) > 0 ? '+' : '' }}{{ row.changeQuantity }}
-                </span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="afterQuantity" label="变动后" width="90" align="right" />
-            <el-table-column prop="operatorName" label="操作人" width="110" />
-          </el-table>
-
-          <div class="pagination-wrap">
-            <el-pagination v-model:current-page="recordQuery.pageNum" v-model:page-size="recordQuery.pageSize" :total="recordTotal"
-              layout="total, prev, pager, next" @current-change="loadRecord" />
+          <div class="filter-item">
+            <label>商品</label>
+            <el-select v-model="recordQuery.productId" placeholder="全部商品" clearable filterable @change="loadRecord">
+              <el-option v-for="p in products" :key="p.id" :label="p.productName" :value="p.id" />
+            </el-select>
           </div>
-        </el-tab-pane>
-      </el-tabs>
+          <div class="filter-actions">
+            <el-button type="primary" @click="loadRecord">
+              <el-icon><Search /></el-icon>
+              <span>查询</span>
+            </el-button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时库存 -->
+      <div v-if="activeTab === 'stock'" class="inventory-pane">
+        <el-table :data="stockList" v-loading="stockLoading">
+          <el-table-column prop="productCode" label="编码" width="100" class-name="tabular" />
+          <el-table-column prop="productName" label="商品名称" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="categoryName" label="分类" width="112" show-overflow-tooltip />
+          <el-table-column label="当前库存" width="100" align="right" class-name="tabular">
+            <template #default="{ row }">
+              <span :class="{ 'stock-low': isLow(row) }">{{ row.quantity }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="minimumQuantity" label="最低库存" width="100" align="right" class-name="tabular" />
+          <el-table-column prop="unitName" label="单位" width="70" align="center" />
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <el-tag :type="isLow(row) ? 'danger' : 'success'" size="small">{{ isLow(row) ? '低库存' : '正常' }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="130" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="hasPerm('inventory')" link type="primary" @click="openMinimum(row)">设置最低库存</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pagination-wrap">
+          <el-pagination v-model:current-page="stockQuery.pageNum" v-model:page-size="stockQuery.pageSize" :total="stockTotal"
+            layout="total, prev, pager, next" @current-change="loadStock" />
+        </div>
+      </div>
+
+      <!-- 库存流水 -->
+      <div v-else class="inventory-pane">
+        <el-table :data="recordList" v-loading="recordLoading">
+          <el-table-column prop="occurredAt" label="时间" width="180" class-name="tabular" />
+          <el-table-column label="类型" width="110" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="bizTypeTag(row.bizType)">{{ bizTypeText(row.bizType) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="productName" label="商品" min-width="150" show-overflow-tooltip />
+          <el-table-column prop="bizOrderNo" label="来源单号" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="beforeQuantity" label="变动前" width="90" align="right" class-name="tabular" />
+          <el-table-column label="变动量" width="90" align="right" class-name="tabular">
+            <template #default="{ row }">
+              <span :style="{ color: Number(row.changeQuantity) > 0 ? 'var(--success-strong)' : 'var(--danger-strong)' }">
+                {{ Number(row.changeQuantity) > 0 ? '+' : '' }}{{ row.changeQuantity }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="afterQuantity" label="变动后" width="90" align="right" class-name="tabular" />
+          <el-table-column prop="operatorName" label="操作人" width="110" />
+        </el-table>
+
+        <div class="pagination-wrap">
+          <el-pagination v-model:current-page="recordQuery.pageNum" v-model:page-size="recordQuery.pageSize" :total="recordTotal"
+            layout="total, prev, pager, next" @current-change="loadRecord" />
+        </div>
+      </div>
     </div>
 
     <!-- 设置最低库存 -->
@@ -129,9 +157,12 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getInventoryPage, getRecordPage, setMinimum, getProductList } from '@/api'
+import { usePermission } from '@/utils/permission'
+
+const { hasPerm } = usePermission()
 
 // ===== 页面状态 =====
-const activeTab = ref('stock') // 当前标签页：stock=实时库存，record=库存流水
+const activeTab = ref('stock') // 当前视图：stock=实时库存，record=库存流水
 const products = ref<any[]>([]) // 商品列表，供流水页的商品筛选下拉使用
 
 // ===== 实时库存列表 =====
@@ -216,3 +247,34 @@ onMounted(async () => {
   products.value = res.data
 })
 </script>
+
+<style scoped>
+/* ===== 列表区：表格撑满剩余高度，分页固定底部 ===== */
+.inventory-pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.inventory-pane > .el-table {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+/* class-name 落在单元格上，等宽数字继续向下继承 */
+.inventory-pane :deep(.el-table__cell.tabular) {
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-pane .pagination-wrap {
+  margin-top: 14px;
+}
+
+/* 低库存数字用警示色强调 */
+.stock-low {
+  font-weight: 600;
+  color: var(--danger-strong);
+}
+</style>

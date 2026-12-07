@@ -113,6 +113,13 @@ const routes: RouteRecordRaw[] = [
       },
     ],
   },
+  {
+    // 兜底路由：未定义的地址统一跳到 404 页，避免内容区空白
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/views/error/404.vue'),
+    meta: { title: '页面不存在' },
+  },
 ]
 
 const router = createRouter({

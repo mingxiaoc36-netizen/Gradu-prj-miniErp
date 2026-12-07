@@ -66,7 +66,7 @@
     </div>
 
     <el-dialog v-model="dialogVisible" title="编辑仓库" width="480px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="仓库名称" prop="warehouseName">
           <el-input v-model="form.warehouseName" maxlength="100" show-word-limit />
         </el-form-item>

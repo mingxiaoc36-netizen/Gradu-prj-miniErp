@@ -290,6 +290,7 @@ a {
 }
 
 /* 面板内的工具栏类区域固定高度，不随表格滚动 */
+.page-container > .card-panel > .list-toolbar,
 .page-container > .card-panel > .search-bar,
 .page-container > .card-panel > .status-tabs,
 .page-container > .card-panel > .table-toolbar,
@@ -299,23 +300,35 @@ a {
   flex: 0 0 auto;
 }
 
-/* 搜索/筛选区（参考 ERP 列表：标签在上、控件在下、按钮靠右） */
+/* 列表工具栏：视图切换与筛选合并为一行（左切换、右筛选） */
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.list-toolbar > .search-bar {
+  margin-bottom: 0;
+  margin-left: auto;
+}
+
+/* 搜索/筛选区：单行工具栏，标签与控件同行、按钮靠右 */
 .search-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px 14px;
-  align-items: flex-end;
-  padding-bottom: 18px;
-  margin-bottom: 0;
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 12px 16px;
+  align-items: center;
+  padding: 0;
+  margin-bottom: 16px;
 }
 
-/* 单个筛选项：标签 + 控件纵向排列，统一 240px 宽 */
+/* 单个筛选项：标签在左、控件在右，控件统一 240px 宽 */
 .filter-item {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  width: 240px;
+  align-items: center;
+  gap: 8px;
   max-width: 100%;
   min-width: 0;
 }
@@ -324,7 +337,7 @@ a {
 .filter-item > .el-select,
 .filter-item > .el-date-editor,
 .filter-item > .el-tree-select {
-  width: 100%;
+  width: 240px;
 }
 
 .filter-item > label,
@@ -333,16 +346,12 @@ a {
   font-weight: 500;
   line-height: 18px;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
-/* 不带标签的筛选项（如复选框）与控件底部对齐 */
-.filter-item--inline {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  align-self: flex-end;
-  width: auto;
-  height: 38px;
+/* 工具栏内的复选框不需要默认外边距 */
+.search-bar > .el-checkbox {
+  margin: 0;
 }
 
 /* 搜索/重置按钮组：靠右对齐 */
@@ -350,7 +359,6 @@ a {
   display: flex;
   gap: 8px;
   align-items: center;
-  height: 38px;
   margin-left: auto;
 }
 
@@ -358,70 +366,47 @@ a {
   margin-left: 0;
 }
 
-/* 筛选区控件统一 38px 高，和按钮同高 */
-.search-bar .el-input__wrapper,
-.search-bar .el-select__wrapper,
-.search-bar .el-date-editor {
-  min-height: 38px;
-}
-
-.search-bar .el-button {
-  height: 38px;
-}
-
-.search-bar .el-button .el-icon + span,
-.search-bar .el-button span + .el-icon {
-  margin-left: 6px;
-}
-
-/* 列表状态标签栏（参考 ERP 订单列表：全部/草稿/进行中…） */
+/* 列表状态标签栏：浅灰轨道 + 白色选中块的分段控件 */
 .status-tabs {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
   align-items: center;
-  padding: 14px 0 2px;
-  margin-bottom: 12px;
-}
-
-.search-bar + .status-tabs {
-  padding-top: 16px;
-}
-
-.card-panel > .status-tabs:first-child {
-  padding-top: 0;
+  padding: 3px;
+  background: var(--surface-soft);
+  border-radius: 8px;
 }
 
 .status-tab {
-  height: 32px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 16px;
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
-  line-height: 32px;
+  line-height: 30px;
   color: var(--text-secondary);
   cursor: pointer;
   background: transparent;
   border: none;
   border-radius: 6px;
-  transition: color 0.15s, background-color 0.15s;
+  transition: color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
 
 .status-tab:hover {
-  color: var(--primary);
-  background: var(--interactive-hover);
+  color: var(--text-strong);
+  background: transparent;
 }
 
 .status-tab.is-active,
 .status-tab.active {
-  color: #fff;
-  background: var(--primary);
+  color: var(--text-strong);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08), 0 1px 3px rgba(16, 24, 40, 0.04);
 }
 
-.status-tab.is-active:hover,
-.status-tab.active:hover {
-  color: #fff;
-  background: var(--primary-hover);
+.status-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(21, 82, 255, 0.18);
 }
 
 .table-toolbar {
@@ -431,20 +416,6 @@ a {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
-}
-
-/* 搜索区与表格之间的间距 */
-.search-bar + .el-table,
-.search-bar + .el-tabs {
-  margin-top: 16px;
-}
-
-.search-bar + .status-tabs + .el-table {
-  margin-top: 0;
-}
-
-.status-tabs + .el-table {
-  margin-top: 0;
 }
 
 /* 分页区：左侧汇总 + 右侧分页（参考 ERP 列表底部） */
@@ -749,6 +720,7 @@ a {
 .el-form-item__label {
   font-weight: 500;
   color: var(--text-label);
+  white-space: nowrap;
 }
 
 .el-input__wrapper,
@@ -1038,6 +1010,7 @@ a {
 /* 数字/金额列：等宽数字，右对齐时更整齐 */
 .el-table .cell .num,
 .el-table .cell.tabular,
+.el-table .el-table__cell.tabular,
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

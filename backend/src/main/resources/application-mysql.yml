@@ -1,0 +1,28 @@
+# ============================================================
+# MySQL 8.0 目标环境配置
+#
+# 启用方式：
+#   1) 先执行 backend/db/mysql-schema.sql 建库建表（InnoDB / utf8mb4）；
+#   2) 可选导入演示数据：
+#        mysql -u root -p warehouse < src/main/resources/data.sql
+#        mysql -u root -p warehouse < src/main/resources/data-analytics.sql
+#   3) 启动：java -jar warehouse-backend.jar --spring.profiles.active=mysql
+#
+# 连接参数通过环境变量注入，避免把口令写进版本库：
+#   MYSQL_HOST / MYSQL_PORT / MYSQL_DATABASE / MYSQL_USER / MYSQL_PASSWORD
+# ============================================================
+spring:
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:warehouse}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+  sql:
+    init:
+      # 目标库的表结构与数据由部署脚本先行导入；应用启动不再重复执行建表/种子脚本，
+      # 避免每次启动都撞主键或覆盖生产数据。
+      mode: never
+  h2:
+    console:
+      # MySQL 环境下不需要 H2 控制台
+      enabled: false

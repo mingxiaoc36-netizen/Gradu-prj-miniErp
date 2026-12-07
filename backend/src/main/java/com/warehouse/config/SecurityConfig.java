@@ -6,6 +6,7 @@ import com.warehouse.auth.UserDetailsServiceImpl;
 import com.warehouse.common.Result;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -47,6 +48,10 @@ public class SecurityConfig {
     private final UserDetailsServiceImpl userDetailsService;
     private final ObjectMapper objectMapper;
 
+    /** H2 控制台是否启用：仅开发/演示的 H2 环境放行，MySQL profile 下为 false */
+    @Value("${spring.h2.console.enabled:false}")
+    private boolean h2ConsoleEnabled;
+
     /** 密码编码器：使用 BCrypt 加盐哈希，注册/改密时加密，登录时校验 */
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -69,9 +74,14 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 // 允许 H2 控制台在 iframe 中显示
                 .headers(headers -> headers.frameOptions(frame -> frame.disable()))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/h2-console/**").permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/api/auth/login").permitAll();
+                    // H2 控制台仅在开启时放行；MySQL profile 已将其关闭，不会暴露调试入口
+                    if (h2ConsoleEnabled) {
+                        auth.requestMatchers("/h2-console/**").permitAll();
+                    }
+                    auth.anyRequest().authenticated();
+                })
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, ex) ->
                                 writeJson(response, 401, "未登录或登录已过期"))

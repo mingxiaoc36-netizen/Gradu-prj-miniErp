@@ -168,3 +168,5 @@ export const getAiConfig = () => request.get('/ai/config')
 export const updateAiConfig = (data: any) => request.put('/ai/config', data)
 /** POST /ai/config/test：用未保存候选值测试大模型连通性 */
 export const testAiConfig = (data: any) => request.post('/ai/config/test', data, { timeout: 60000 })
+/** GET /ai/operation-logs：分页查询 AI 工具调用审计日志（仅 ADMIN） */
+export const getAiOperationLogs = (params: any) => request.get('/ai/operation-logs', { params })

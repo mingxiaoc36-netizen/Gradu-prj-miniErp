@@ -134,7 +134,7 @@
 
     <!-- 新增 / 编辑商品 -->
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑商品' : '新增商品'" width="640px">
-      <el-form :model="form" label-width="92px">
+      <el-form :model="form" label-width="100px">
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="商品编码" required>
@@ -353,7 +353,7 @@ onMounted(async () => {
   flex-shrink: 0;
   width: 216px;
   padding: 14px 12px;
-  background: var(--surface-subtle);
+  background: var(--surface);
   border-right: 1px solid var(--border-subtle);
 }
 

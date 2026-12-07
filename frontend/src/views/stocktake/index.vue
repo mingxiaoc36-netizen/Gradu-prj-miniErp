@@ -5,21 +5,23 @@
         <div class="page-title">盘点管理</div>
         <div class="page-subtitle">整仓冻结盘点、实盘录入、差异过账</div>
       </div>
-      <el-button type="primary" @click="openCreate">新建盘点单</el-button>
+      <el-button v-if="hasPerm('stocktake')" type="primary" @click="openCreate">新建盘点单</el-button>
     </div>
 
     <div class="card-panel">
-      <div class="status-tabs">
-        <button
-          v-for="tab in statusTabs"
-          :key="tab.value || 'ALL'"
-          type="button"
-          class="status-tab"
-          :class="{ 'is-active': query.status === tab.value }"
-          @click="changeStatus(tab.value)"
-        >
-          {{ tab.label }}
-        </button>
+      <div class="list-toolbar">
+        <div class="status-tabs">
+          <button
+            v-for="tab in statusTabs"
+            :key="tab.value || 'ALL'"
+            type="button"
+            class="status-tab"
+            :class="{ 'is-active': query.status === tab.value }"
+            @click="changeStatus(tab.value)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
       </div>
 
       <el-table :data="list" v-loading="loading">
@@ -34,10 +36,10 @@
         <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
         <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="doStart(row)">开始盘点</el-button>
-            <el-button v-if="row.status === 'COUNTING'" link type="primary" @click="openInput(row)">录入实盘</el-button>
-            <el-button v-if="row.status === 'COUNTING'" link type="primary" @click="doComplete(row)">完成</el-button>
-            <el-button v-if="['DRAFT', 'COUNTING'].includes(row.status)" link type="danger" @click="doCancel(row)">取消</el-button>
+            <el-button v-if="row.status === 'DRAFT' && hasPerm('stocktake:start')" link type="primary" @click="doStart(row)">开始盘点</el-button>
+            <el-button v-if="row.status === 'COUNTING' && hasPerm('stocktake')" link type="primary" @click="openInput(row)">录入实盘</el-button>
+            <el-button v-if="row.status === 'COUNTING' && hasPerm('stocktake:complete')" link type="primary" @click="doComplete(row)">完成</el-button>
+            <el-button v-if="['DRAFT', 'COUNTING'].includes(row.status) && hasPerm('stocktake:cancel')" link type="danger" @click="doCancel(row)">取消</el-button>
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
@@ -137,7 +139,10 @@ import {
   getStocktakePage, getStocktakeDetail, createStocktake,
   startStocktake, inputStocktake, completeStocktake, cancelStocktake,
 } from '@/api'
+import { usePermission } from '@/utils/permission'
 import CompletionReceiptDialog from '@/components/CompletionReceiptDialog.vue'
+
+const { hasPerm } = usePermission()
 
 // ===== 列表数据 =====
 const loading = ref(false)

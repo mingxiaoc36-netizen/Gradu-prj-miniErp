@@ -1,40 +1,53 @@
 # 基于 Spring Boot 的小型仓库进销存管理系统
 
-面向电子产品仓储经营场景的进销存一体化管理系统，覆盖采购、销售、库存、盘点四大业务闭环，并实现 RBAC 权限控制与库存事务一致性。演示数据为智能手机、平板、智能穿戴、笔记本、显示器、外设与网络设备等电子产品。
+面向电子产品仓储经营场景的进销存一体化管理系统，覆盖采购、销售、库存、盘点四大业务闭环，并提供统计看板、库存风险分析与 AI 助手，实现 RBAC 权限控制与库存事务一致性。演示数据为智能手机、平板、智能穿戴、笔记本、显示器、外设与网络设备等电子产品。
 
 ## 技术栈
 
 | 端 | 技术 |
 |---|---|
-| 后端 | Java 17 · Spring Boot 3.2 · Spring Security + JWT · MyBatis-Plus · H2（MySQL 兼容模式） |
+| 后端 | Java 17 · Spring Boot 3.2 · Spring Security + JWT · MyBatis-Plus · H2（MySQL 兼容模式）/ MySQL 8.0 |
 | 前端 | Vue 3 · TypeScript · Vite · Element Plus · Pinia · Vue Router |
+| AI | 自研 OpenAI 兼容客户端对接 DeepSeek（Function Calling + 5 个只读白名单工具 + 审计） |
 | 样式 | 对齐帝杰安智慧工厂（Fantastic-admin + shadcn 蓝白主题，企业蓝 #1552ff） |
 
 ## 功能清单
 
-- **登录与权限**：JWT 登录、用户管理、角色管理、菜单/按钮权限（RBAC）
+- **登录与权限**：JWT 登录、用户管理、角色管理、菜单/按钮级权限（RBAC），关键操作按钮按权限显隐
 - **基础资料**：商品分类（两级）、商品、供应商、客户、默认仓库
-- **采购管理**：草稿、确认、整单入库、取消、详情
-- **销售管理**：草稿、确认、整单出库、取消、详情
+- **采购管理**：草稿、确认、整单入库、取消、详情、幂等建单、预计到货日期
+- **销售管理**：草稿、确认、整单出库、取消、详情、防负库存
 - **库存管理**：实时库存、最低库存预警、库存流水追踪
 - **盘点管理**：整仓冻结、账面快照、实盘录入、差异过账、解冻
+- **统计看板**：采购/销售金额与环比、销售趋势、销量排行、分类占比、低库存与风险清单
+- **库存风险分析**：30 天观测窗口、逐日投影、在途到货桶、逾期在途、滞销筛选、采购建议
+- **AI 助手**：自然语言查数、风险解释、采购建议（只读工具、降级、建议行内填单）
+- **大模型配置**：运行期配置接口地址/模型/密钥、连通性测试、密钥脱敏
+- **AI 调用日志**：工具调用审计查询（操作人、工具、状态、耗时、数据时点、规则版本）
 
 ## 目录结构
 
 ```
 仓库进销存系统/
 ├── backend/          # Spring Boot 后端
-│   └── src/main/
-│       ├── java/com/warehouse/   # 业务代码
-│       └── resources/
-│           ├── schema.sql        # 建表脚本（18 张表）
-│           └── data.sql          # 种子数据
+│   ├── db/           # MySQL 8.0 空库初始化脚本与部署说明
+│   ├── src/main/
+│   │   ├── java/com/warehouse/   # 业务代码（含 analytics/ 与 ai/）
+│   │   └── resources/
+│   │       ├── schema.sql          # 建表脚本（20 张表）
+│   │       ├── data.sql            # 基础种子数据（截至 2026-10-22）
+│   │       ├── data-analytics.sql  # 统计分析演示数据（演示日 2026-12-07）
+│   │       ├── application.yml     # 默认 H2 配置
+│   │       └── application-mysql.yml
+│   ├── src/test/     # 自动化测试（含 §5.5 业务验收场景）
+│   └── tools/        # 演示数据生成、接口验收脚本、实验评估材料（eval/）
 └── frontend/         # Vue 3 前端
     └── src/
-        ├── views/    # 页面
+        ├── views/    # 页面（业务、统计、AI、系统设置、404）
         ├── layouts/  # 布局
         ├── api/      # 接口封装
-        └── store/    # 状态管理
+        ├── store/    # 状态管理
+        └── utils/    # 金额、权限等工具
 ```
 
 ## 运行说明
@@ -112,6 +125,45 @@ npm run dev
 | keeper | 123456 | 仓库管理员 |
 | manager | 123456 | 经营管理者 |
 
+## 演示数据与刷新
+
+- `data.sql`：基础业务数据（用户、权限、商品、供应商、客户、期初库存与历史单据），时间截至 2026-10-22。
+- `data-analytics.sql`：统计分析演示数据，由 `backend/tools/gen_analytics_data.py` 生成，默认演示日 **2026-12-07**，30 天分析窗口 `[2026-11-07, 2026-12-07)`。
+
+统计看板、风险分析与 AI 回答都依赖“最近 30 天”的滚动窗口。答辩前若演示日已推移，用同一脚本平移数据（场景结构不变）：
+
+```bash
+cd backend
+python tools/gen_analytics_data.py                  # 默认演示日 2026-12-07
+DEMO_DATE=2026-12-20 python tools/gen_analytics_data.py   # 答辩前一天刷新
+```
+
+生成后重启后端即可（H2 内存库每次启动重新加载）。不要手工改 `data-analytics.sql`。
+
+> 自定义每日数据前的提示：`data.sql` 与 `data-analytics.sql` 的时间必须不重叠（前者截至 10-22，后者从 10-28 起），否则库存流水的期初会重复计算。
+
+## 测试
+
+```bash
+cd backend
+mvn test
+```
+
+`BusinessScenarioTest` 按方案 §5.5 覆盖：超库存并发销售、同一采购单并发完成与重试、两个采购单首次入库竞争、多商品出库中途不足回滚、盘点开始与出库并发、同版本实盘冲突、盘点 0 值/漏填/无差异无零流水、越权重试拒绝。AI 与算法域另有 `AiToolTest`、`AiAuditServiceTest`、`SuggestionFormulaTest`。
+
+实验材料（AI 问答标注集、补货策略对照模拟）在 `backend/tools/eval/`，用法见其 README。
+
+## 切换 MySQL 8.0
+
+```bash
+mysql -u root -p < backend/db/mysql-schema.sql
+# 可选导入演示数据
+mysql -u root -p warehouse < backend/src/main/resources/data.sql
+mysql -u root -p warehouse < backend/src/main/resources/data-analytics.sql
+```
+
+然后设置 `MYSQL_HOST/MYSQL_PORT/MYSQL_DATABASE/MYSQL_USER/MYSQL_PASSWORD`，以 `--spring.profiles.active=mysql` 启动。详见 `backend/db/README.md`。
+
 ## 核心设计
 
 - **库存一致性**：库存变化与流水在同一事务中提交，`before + change = after` 可追溯
@@ -119,9 +171,13 @@ npm run dev
 - **幂等**：单据完成通过状态 + 流水唯一约束（`biz_type + biz_item_id`）保证不重复记账
 - **盘点冻结**：整仓冻结（仓库表持久 `active_stocktake_id`），盘点期间拒绝一切库存变更
 - **乐观锁**：单据编辑/确认/完成携带版本号，防止两人同时操作相互覆盖
-- **RBAC**：用户-角色-权限三层模型，接口通过权限码鉴权
+- **RBAC**：用户-角色-权限三层模型，接口通过权限码鉴权，前端菜单与关键按钮按权限显隐
+- **AI 只读闭环**：模型只能调用 5 个只读工具，写操作一律拒绝；每次工具调用写审计，可查询追溯
+- **可解释分析**：风险与采购建议由后端规则计算，模型只负责解释，结果带数据时点与规则版本
 
 ## 说明
 
-- 数据库采用 H2 内存模式（MySQL 兼容），每次重启自动重建，适合开发与答辩演示。
-- 如需切换正式 MySQL，修改 `application.yml` 中的数据源配置即可，表结构已在 `schema.sql` 中。
+- 默认使用 H2 内存模式（MySQL 兼容），每次重启自动重建，适合开发与答辩演示；切换 MySQL 见上文。
+- AI 助手默认通过环境变量 `DEEPSEEK_API_KEY` 注入密钥，未配置或调用失败时自动降级，不影响进销存业务。
+- JWT 密钥可用环境变量 `JWT_SECRET` 覆盖；生产环境务必设置。
+- H2 控制台仅在默认 H2 环境开放，MySQL profile 下关闭。

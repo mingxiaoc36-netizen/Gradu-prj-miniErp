@@ -54,7 +54,7 @@
 
     <!-- 新增/编辑 -->
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑用户' : '新增用户'" width="480px">
-      <el-form :model="form" label-width="90px">
+      <el-form :model="form" label-width="100px">
         <el-form-item label="用户名" required>
           <el-input v-model="form.username" :disabled="!!form.id" />
         </el-form-item>

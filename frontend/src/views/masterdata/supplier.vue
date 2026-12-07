@@ -52,7 +52,7 @@
     </div>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑供应商' : '新增供应商'" width="480px">
-      <el-form :model="form" label-width="90px">
+      <el-form :model="form" label-width="100px">
         <el-form-item label="供应商编码" required>
           <el-input v-model="form.supplierCode" :disabled="!!form.id" />
         </el-form-item>

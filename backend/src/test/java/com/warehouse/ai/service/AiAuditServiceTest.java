@@ -1,8 +1,10 @@
 package com.warehouse.ai.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.warehouse.ai.dto.AiOperationLogView;
 import com.warehouse.ai.entity.AiOperationLog;
 import com.warehouse.ai.mapper.AiOperationLogMapper;
+import com.warehouse.common.PageResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +14,7 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * AI 审计服务测试（阶段五 §9）。
@@ -64,6 +67,23 @@ class AiAuditServiceTest {
         Long count = mapper.selectCount(Wrappers.<AiOperationLog>lambdaQuery()
                 .eq(AiOperationLog::getRequestId, "test-req-002"));
         assertEquals(1L, count);
+    }
+
+    @Test
+    @DisplayName("分页查询补齐操作人姓名，并支持按工具与状态筛选")
+    void pageReturnsViewWithOperator() {
+        auditService.record(build("test-req-003", "test-call-003"));
+
+        PageResult<AiOperationLogView> result = auditService.page(1, 10, "queryInventory", "SUCCESS");
+        assertTrue(result.getTotal() >= 1, "按工具与状态筛选应命中刚写入的记录");
+        AiOperationLogView view = result.getRecords().stream()
+                .filter(v -> "test-req-003".equals(v.getRequestId()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("admin", view.getUsername());
+        assertEquals("系统管理员", view.getRealName());
+        assertEquals("queryInventory", view.getToolName());
+        assertEquals("SUCCESS", view.getExecutionStatus());
     }
 
     private AiOperationLog build(String requestId, String callId) {

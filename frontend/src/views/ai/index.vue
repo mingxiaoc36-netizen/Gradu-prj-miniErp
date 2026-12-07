@@ -16,6 +16,9 @@
         <span v-if="ruleVersion" class="meta-chip">
           <el-icon><Tickets /></el-icon>规则 {{ ruleVersion }}
         </span>
+        <el-button v-if="canViewAudit" class="new-chat" size="small" @click="openAudit">
+          <el-icon><Document /></el-icon>调用日志
+        </el-button>
         <el-button v-if="messages.length || loading" class="new-chat" size="small" :disabled="loading" @click="resetChat">
           <el-icon><Plus /></el-icon>新建对话
         </el-button>
@@ -174,6 +177,114 @@
         <p class="composer-tip">AI 生成内容可能存在偏差，关键数字请以系统数据为准</p>
       </div>
     </section>
+
+    <!-- 调用日志：审计 ai_operation_log，供答辩演示"后端拒绝及审计记录" -->
+    <el-drawer
+      v-model="auditVisible"
+      title="AI 工具调用日志"
+      size="780px"
+      @open="loadAudit"
+    >
+      <div class="audit-filters">
+        <el-select
+          v-model="auditQuery.toolName"
+          placeholder="全部工具"
+          clearable
+          size="small"
+          class="audit-select"
+          @change="resetAndLoadAudit"
+        >
+          <el-option v-for="(label, key) in TOOL_LABELS" :key="key" :label="label" :value="key" />
+        </el-select>
+        <el-select
+          v-model="auditQuery.executionStatus"
+          placeholder="全部状态"
+          clearable
+          size="small"
+          class="audit-select"
+          @change="resetAndLoadAudit"
+        >
+          <el-option v-for="(label, key) in STATUS_LABELS" :key="key" :label="label" :value="key" />
+        </el-select>
+        <el-button size="small" :loading="auditLoading" @click="loadAudit">
+          <el-icon><Refresh /></el-icon>刷新
+        </el-button>
+        <span class="audit-hint">每次模型工具调用一行，可追溯操作人、数据时点与规则版本</span>
+      </div>
+      <el-table v-loading="auditLoading" :data="auditRows" size="small" class="audit-table">
+        <el-table-column label="时间" width="145">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作人" width="100">
+          <template #default="{ row }">
+            {{ row.realName || row.username || (row.userId ? '#' + row.userId : '系统') }}
+          </template>
+        </el-table-column>
+        <el-table-column label="工具" width="110">
+          <template #default="{ row }">{{ toolLabel(row.toolName) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <span class="trace-status" :class="row.executionStatus">{{ statusLabel(row.executionStatus) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="耗时" width="80">
+          <template #default="{ row }">{{ row.durationMs != null ? row.durationMs + ' ms' : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="数据时点" width="145">
+          <template #default="{ row }">{{ formatTime(row.dataAsOf) }}</template>
+        </el-table-column>
+        <el-table-column label="错误码" min-width="100">
+          <template #default="{ row }">{{ row.errorCode || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="" width="60">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="showAuditDetail(row)">详情</el-button>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <span class="audit-empty">暂无调用记录，先在左侧向 AI 助手提问即可生成</span>
+        </template>
+      </el-table>
+      <div class="audit-foot">
+        <el-pagination
+          v-model:current-page="auditQuery.pageNum"
+          v-model:page-size="auditQuery.pageSize"
+          :total="auditTotal"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          small
+          @current-change="loadAudit"
+          @size-change="resetAndLoadAudit"
+        />
+      </div>
+    </el-drawer>
+
+    <!-- 单条审计详情：完整请求/结果摘要，演示时可选一条展开说明 -->
+    <el-dialog v-model="auditDetailVisible" title="调用详情" width="640px">
+      <el-descriptions v-if="auditDetail" :column="2" border size="small">
+        <el-descriptions-item label="请求 ID" :span="2">{{ auditDetail.requestId }}</el-descriptions-item>
+        <el-descriptions-item label="工具调用 ID" :span="2">{{ auditDetail.toolCallId }}</el-descriptions-item>
+        <el-descriptions-item label="操作人">
+          {{ auditDetail.realName || auditDetail.username || '—' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="模型">{{ auditDetail.modelName || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="Prompt 版本">{{ auditDetail.promptVersion || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="规则版本">{{ auditDetail.ruleVersion || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="数据时点">{{ formatTime(auditDetail.dataAsOf) }}</el-descriptions-item>
+        <el-descriptions-item label="耗时">
+          {{ auditDetail.durationMs != null ? auditDetail.durationMs + ' ms' : '—' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="执行状态">{{ statusLabel(auditDetail.executionStatus) }}</el-descriptions-item>
+        <el-descriptions-item label="错误码">{{ auditDetail.errorCode || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="请求参数摘要" :span="2">
+          <div class="audit-pre">{{ auditDetail.requestParamsSummary || '—' }}</div>
+        </el-descriptions-item>
+        <el-descriptions-item label="结果摘要" :span="2">
+          <div class="audit-pre">{{ auditDetail.responseSummary || '—' }}</div>
+        </el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
   </div>
 </template>
 
@@ -183,13 +294,18 @@
  * 只读对话：模型在服务端受控调用只读工具取数，前端展示回答、取数过程与采购建议卡片，
  * "填单"跳转普通采购页、由用户自行保存确认，AI 不直接写任何业务数据。
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { marked } from 'marked'
-import { sendAiChat } from '@/api'
+import { getAiOperationLogs, sendAiChat } from '@/api'
+import { useUserStore } from '@/store/user'
 
 const router = useRouter()
+const userStore = useUserStore()
+
+/** 仅持有 ai:audit 的管理员可查看调用日志（后端同样以该权限码兜底） */
+const canViewAudit = computed(() => userStore.hasPermission('ai:audit'))
 const input = ref('')
 const loading = ref(false)
 const focused = ref(false)
@@ -219,6 +335,7 @@ const STATUS_LABELS: Record<string, string> = {
   PERMISSION_DENIED: '无权限',
   PARAM_ERROR: '参数有误',
   ERROR: '出错',
+  TIMEOUT: '超时',
 }
 
 const URGENCY_LABELS: Record<string, string> = {
@@ -255,6 +372,55 @@ function totalSeconds(m: any) {
 }
 function toggleTrace(m: any) {
   m.traceOpen = !m.traceOpen
+}
+
+// ---------------- 调用日志（审计） ----------------
+const auditVisible = ref(false)
+const auditLoading = ref(false)
+const auditRows = ref<any[]>([])
+const auditTotal = ref(0)
+const auditQuery = reactive({
+  pageNum: 1,
+  pageSize: 10,
+  toolName: '',
+  executionStatus: '',
+})
+const auditDetail = ref<any>(null)
+const auditDetailVisible = ref(false)
+
+function openAudit() {
+  auditVisible.value = true
+}
+
+function resetAndLoadAudit() {
+  auditQuery.pageNum = 1
+  loadAudit()
+}
+
+async function loadAudit() {
+  auditLoading.value = true
+  try {
+    const res = await getAiOperationLogs({
+      pageNum: auditQuery.pageNum,
+      pageSize: auditQuery.pageSize,
+      toolName: auditQuery.toolName || undefined,
+      executionStatus: auditQuery.executionStatus || undefined,
+    })
+    auditRows.value = res.data.records || []
+    auditTotal.value = res.data.total || 0
+  } finally {
+    auditLoading.value = false
+  }
+}
+
+function showAuditDetail(row: any) {
+  auditDetail.value = row
+  auditDetailVisible.value = true
+}
+
+/** 审计时间统一「月-日 时:分:秒」，年份与后端数据时点无关紧要 */
+function formatTime(value?: string) {
+  return value ? value.replace('T', ' ').slice(5, 19) : '—'
 }
 
 /**
@@ -1074,6 +1240,45 @@ async function scrollToBottom() {
   font-size: 11px;
   color: var(--text-disabled);
   text-align: center;
+}
+
+/* ---------------- 调用日志抽屉 ---------------- */
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.audit-select {
+  width: 150px;
+}
+.audit-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-disabled);
+}
+.audit-table {
+  width: 100%;
+}
+.audit-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.audit-pre {
+  max-height: 180px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-regular);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.audit-empty {
+  font-size: 12px;
+  color: var(--text-disabled);
 }
 
 /* ---------------- 窄屏适配 ---------------- */
