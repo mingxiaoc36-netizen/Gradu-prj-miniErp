@@ -162,6 +162,8 @@ export const getPurchaseSuggestion = (params?: any) => request.get('/analytics/p
 // ============ AI 助手 ============
 /** POST /ai/chat：自然语言对话（查数、风险解释、采购建议），单独 60s 超时 */
 export const sendAiChat = (data: any) => request.post('/ai/chat', data, { timeout: 60000 })
+/** POST /ai/extract：从一段文本中识别供应商/客户/商品字段，用于新增表单智能回填，60s 超时 */
+export const extractAiFields = (data: any) => request.post('/ai/extract', data, { timeout: 60000 })
 /** GET /ai/config：读取大模型配置（密钥脱敏） */
 export const getAiConfig = () => request.get('/ai/config')
 /** PUT /ai/config：保存大模型配置（密钥留空表示不修改） */

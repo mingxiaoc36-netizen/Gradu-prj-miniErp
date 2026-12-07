@@ -69,6 +69,16 @@
           <el-input v-model="form.address" />
         </el-form-item>
       </el-form>
+
+      <!-- AI 智能识别：只在新增加载，编辑已有档案时不出现，避免误覆盖 -->
+      <AiExtractPanel
+        v-if="!form.id"
+        ref="aiPanelRef"
+        entity-type="CUSTOMER"
+        :sample-text="AI_SAMPLE_TEXT"
+        @fill="applyAiFields"
+      />
+
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" @click="handleSave">保存</el-button>
@@ -86,6 +96,13 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCustomerPage, addCustomer, updateCustomer, deleteCustomer } from '@/api'
+import AiExtractPanel from '@/components/AiExtractPanel.vue'
+import { applyExtractedFields } from '@/utils/aiFill'
+
+/** AI 智能识别的演示文本，方便答辩时现场展示 */
+const AI_SAMPLE_TEXT =
+  '客户编码：CUS004，客户名称：杭州云帆数码有限公司，联系人：李娜，' +
+  '联系电话：0571-88776655，地址：浙江省杭州市西湖区文三路 90 号'
 
 // ===== 列表数据 =====
 const loading = ref(false)
@@ -95,6 +112,7 @@ const total = ref(0)
 // ===== 弹窗状态 =====
 const dialogVisible = ref(false)
 const form = reactive<any>({})
+const aiPanelRef = ref()
 
 // ===== 查询条件 =====
 const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '' })
@@ -113,8 +131,14 @@ async function loadData() {
 
 /** 打开新增弹窗：重置表单，status 默认启用 */
 function openAdd() {
+  aiPanelRef.value?.reset()
   Object.assign(form, { id: null, customerCode: '', customerName: '', contactName: '', phone: '', address: '', status: 1 })
   dialogVisible.value = true
+}
+
+/** AI 识别结果回填：只填空白字段，不覆盖用户已填内容 */
+function applyAiFields(fields: Record<string, any>) {
+  applyExtractedFields(form, fields)
 }
 /** 打开编辑弹窗：拷贝行数据到 form，保留 id 走更新分支 */
 function openEdit(row: any) {

@@ -328,6 +328,9 @@ const TOOL_LABELS: Record<string, string> = {
   querySlowMovingProducts: '滞销查询',
   analyzeInventoryRisk: '风险诊断',
   generatePurchaseSuggestion: '采购建议',
+  extract_supplier: '识别供应商',
+  extract_customer: '识别客户',
+  extract_product: '识别商品',
 }
 
 const STATUS_LABELS: Record<string, string> = {

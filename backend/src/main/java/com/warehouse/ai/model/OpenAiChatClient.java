@@ -64,6 +64,37 @@ public class OpenAiChatClient {
     }
 
     /**
+     * 结构化抽取专用：不带工具，要求模型只输出一段 JSON 文本。
+     *
+     * <p>用于"AI 智能识别"把一段自然语言/报价单文字抽取成表单字段。这里刻意不传
+     * {@code response_format}：不同 OpenAI 兼容服务对该参数的支持不一致，改为在提示词中
+     * 约束"只输出 JSON"，由调用方做容错解析（去代码块、截取首尾花括号）。</p>
+     *
+     * @param messages 系统提示词 + 用户文本
+     * @return 模型输出的原始文本（预期为 JSON 字符串）
+     */
+    public String completeJson(List<Map<String, Object>> messages) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", config.getModel());
+        body.put("messages", messages);
+        body.put("temperature", TEMPERATURE);
+        body.put("stream", false);
+        // 抽取结果通常只有几十个字段，限制输出长度以控制成本
+        body.put("max_tokens", 800);
+
+        try {
+            String responseBody = post(config.getBaseUrl(), config.getApiKey(), config.getTimeout(), body);
+            ChatResult result = parse(responseBody);
+            if (result.getContent() == null || result.getContent().isBlank()) {
+                throw new IllegalStateException("模型未返回内容");
+            }
+            return result.getContent();
+        } catch (Exception e) {
+            throw new IllegalStateException("模型调用失败：" + e.getMessage(), e);
+        }
+    }
+
+    /**
      * 连通性测试：用指定端点发一条最小补全，返回模型样例回复。
      * 用于"大模型配置"页在保存前验证地址/密钥/模型是否可用。
      */

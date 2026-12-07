@@ -185,6 +185,16 @@
           </el-col>
         </el-row>
       </el-form>
+
+      <!-- AI 智能识别：只在新增加载，编辑已有商品时不出现，避免误覆盖 -->
+      <AiExtractPanel
+        v-if="!form.id"
+        ref="aiPanelRef"
+        entity-type="PRODUCT"
+        :sample-text="AI_SAMPLE_TEXT"
+        @fill="applyAiFields"
+      />
+
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" @click="handleSave">保存</el-button>
@@ -203,8 +213,15 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import { getProductPage, getCategoryTree, addProduct, updateProduct, deleteProduct } from '@/api'
+import AiExtractPanel from '@/components/AiExtractPanel.vue'
+import { applyExtractedFields } from '@/utils/aiFill'
 
 const ALL_CATEGORY = '__all__'
+
+/** AI 智能识别的演示文本，方便答辩时现场展示 */
+const AI_SAMPLE_TEXT =
+  '商品编码：P009，商品名称：华为 Mate 70 Pro，分类：智能手机，规格型号：12GB+512GB，' +
+  '计量单位：台，采购价：5200 元，销售价：6499 元，条码：6901234567892'
 
 // ===== 列表数据 =====
 const loading = ref(false)
@@ -217,6 +234,7 @@ const categoryFilter = ref('')
 // ===== 弹窗状态 =====
 const dialogVisible = ref(false)
 const form = reactive<any>({})
+const aiPanelRef = ref()
 
 // ===== 查询条件 =====
 const query = reactive<any>({ pageNum: 1, pageSize: 10, keyword: '', categoryId: null })
@@ -278,6 +296,7 @@ watch(categoryFilter, (value) => {
 
 /** 打开新增弹窗：重置表单，status 默认启用 */
 function openAdd() {
+  aiPanelRef.value?.reset()
   Object.assign(form, {
     id: null,
     productCode: '',
@@ -291,6 +310,11 @@ function openAdd() {
     status: 1,
   })
   dialogVisible.value = true
+}
+
+/** AI 识别结果回填：只填空白字段；价格默认 0 也视为空白，便于回填 */
+function applyAiFields(fields: Record<string, any>) {
+  applyExtractedFields(form, fields, ['purchasePrice', 'salePrice'])
 }
 
 /** 打开编辑弹窗：拷贝行数据到 form，保留 id 走更新分支 */

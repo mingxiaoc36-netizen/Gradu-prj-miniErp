@@ -55,7 +55,7 @@ H2 / MySQL 数据库 (schema.sql + data.sql)
 | `inventory/` | 库存与流水 | **`InventoryService`（核心：入库/出库/盘点调整统一入口）**、`InventoryController`、`Inventory` / `InventoryRecord` |
 | `stocktake/` | 盘点管理 | `StocktakeController` → **`StocktakeService`（核心：冻结→快照→实盘→差异过账）** |
 | `analytics/` | 统计与风险分析 | `AnalyticsController`、`InventoryRiskService`（逐日投影）、`PurchaseSuggestionService`（采购建议公式） |
-| `ai/` | AI 助手 | `AiController`（/chat）、`AiAuditController`（调用日志）、`AiConfigController`（模型配置）、`AiAssistantService`（编排/降级）、`AiAuditService`（审计写入与查询）、`tool/` 下 5 个只读工具 |
+| `ai/` | AI 助手与智能识别 | `AiController`（/chat、/extract）、`AiAuditController`（调用日志）、`AiConfigController`（模型配置）、`AiAssistantService`（编排/降级）、`AiExtractService`（文本抽取字段，白名单+校验+审计）、`AiAuditService`（审计写入与查询）、`tool/` 下 5 个只读工具 |
 
 每个业务模块内部目录结构一致，找到规律后一眼就能定位：
 
@@ -86,6 +86,8 @@ purchase/
 | `api/index.ts` | 所有接口函数，按业务分组 | ✅ |
 | `layouts/index.vue` | 主布局：白色单侧栏 + 标签页 + 工具栏 + 内容区；**菜单按权限过滤** | ✅ |
 | `utils/permission.ts` | `usePermission()`：按钮级权限判断，供采购/销售/盘点/库存页控制操作按钮显隐 | ✅ |
+| `utils/aiFill.ts` | `applyExtractedFields()`：AI 识别结果回填，只填空白字段、忽略未知键 | |
+| `components/AiExtractPanel.vue` | AI 智能识别面板：新增供应商/客户/商品弹窗底部粘贴文本抽取字段 | |
 | `views/login/index.vue` | 登录页 | |
 | `views/dashboard/index.vue` | 统计看板：金额/单量卡片、销售趋势、销量排行、分类占比、低库存与风险清单、权限化快捷入口 | |
 | `views/masterdata/*.vue` | 基础资料 5 页（分类/商品/供应商/客户/仓库） | |
