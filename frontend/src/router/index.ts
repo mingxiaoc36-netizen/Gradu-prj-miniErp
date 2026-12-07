@@ -132,7 +132,12 @@ router.beforeEach((to, _from, next) => {
   document.title = `${to.meta.title || ''} - 仓库管理系统`
   const token = localStorage.getItem('token')
   if (to.path === '/login') {
-    next()
+    // 已登录时再访问登录页，直接进入看板，避免重复登录
+    if (token) {
+      next('/dashboard')
+    } else {
+      next()
+    }
   } else if (!token) {
     next('/login')
   } else {
